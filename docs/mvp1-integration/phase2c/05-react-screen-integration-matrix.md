@@ -2,9 +2,9 @@
 
 ## Current implementation status
 
-The authenticated learner dashboard exists at `/learner/dashboard`, but it fetches only learner identity and renders the existing static `Dashboard` (`frontend/src/pages/AuthenticatedLearnerDashboardPage.tsx:14-40`). The redesigned Progress and Achievements screens exist at `/progress` and `/achievements`, but they are currently outside `LearnerRoute` (`frontend/src/App.tsx:47-65`) and contain preview fixtures.
+The authenticated learner dashboard at `/learner/dashboard` now combines learner identity with released-only summary, subject and recent assessment data. The Progress experience is protected at `/learner/progress`; `/progress` redirects through the learner guard. Achievements remains a separate unsupported preview feature and is not presented as analytics.
 
-The parent assessment list/detail screens are implemented. Parent Dashboard and Parent Learning Progress exist as design references in `frontend/docs/ui-design-implementation-plan.md`, not as application routes. No Phase 2C React change is made during discovery.
+The parent assessment list/detail screens remain intact and link with the implemented `/parent/progress` route. Parent selection is explicit and one learner at a time.
 
 ## Screen/component mapping
 

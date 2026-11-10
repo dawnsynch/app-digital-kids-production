@@ -70,6 +70,7 @@ test.describe('Phase 2B answer submission and parent-controlled marking', () => 
     const subject = page.getByLabel('Choose your subject')
     const strand = page.getByLabel('Choose your strand')
     const fiveQuestions = page.getByRole('radio', { name: '5 Questions', exact: true })
+    await expect(page.getByText('Workflow Learner · Grade 5 verified learner practice')).toBeVisible()
     await subject.selectOption('Mathematics')
     await expect(subject).toHaveValue('Mathematics')
     await strand.selectOption('Fractions')
@@ -116,10 +117,29 @@ test.describe('Phase 2B answer submission and parent-controlled marking', () => 
     }
 
     await page.getByRole('button', { name: 'Back to Assessments' }).click()
+    await page.getByRole('button', { name: 'Progress' }).click()
+    await page.getByLabel('Learner', { exact: true }).selectOption({ label: 'Workflow Learner · Grade 5' })
+    await expect(page.getByRole('heading', { name: 'Released assessment performance' })).toBeVisible()
+    await expect(page.locator('.analytics-metrics article').filter({ hasText: 'Released assessments' }).getByText('1')).toBeVisible()
+    await expect(page.locator('.analytics-history-list article').filter({ hasText: 'Mathematics' })).toBeVisible()
+    if (process.env.CAPTURE_PHASE2C_SCREENSHOTS === 'true') {
+      await page.screenshot({ path: `/tmp/digital-kids-phase2c-parent-${testInfo.project.name}.png`, fullPage: true })
+    }
+    await page.getByRole('button', { name: 'Assessments' }).click()
     await page.getByRole('button', { name: 'Learners' }).click()
     await page.getByRole('button', { name: 'Continue as Workflow Learner' }).click()
     await enterPin(page)
+    await expect(page.locator('.analytics-metrics article').filter({ hasText: 'Released assessments' }).getByText('1')).toBeVisible()
     const returnNav = testInfo.project.name === 'mobile-chrome' ? page.locator('.bottomnav') : page.locator('.sidebar')
+    await returnNav.getByRole('button', { name: /Progress/ }).click()
+    await expect(page).toHaveURL(/\/learner\/progress$/)
+    await expect(page.getByRole('heading', { name: 'My Progress' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Released assessment history' })).toBeVisible()
+    await expect(page.getByText('Day Streak')).toHaveCount(0)
+    await expect(page.getByText('Stars', { exact: true })).toHaveCount(0)
+    if (process.env.CAPTURE_PHASE2C_SCREENSHOTS === 'true') {
+      await page.screenshot({ path: `/tmp/digital-kids-phase2c-learner-${testInfo.project.name}.png`, fullPage: true })
+    }
     await returnNav.getByRole('button', { name: 'Practice', exact: true }).click()
     await page.locator('.practice-recent').getByRole('button').filter({ hasText: 'released' }).click()
     await expect(page.getByRole('heading', { name: 'Released Feedback' })).toBeVisible()

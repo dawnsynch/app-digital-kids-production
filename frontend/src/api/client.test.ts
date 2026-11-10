@@ -26,3 +26,21 @@ describe('ApiClient authentication failures', () => {
     expect(onFailure).not.toHaveBeenCalled()
   })
 })
+
+describe('ApiClient progress contracts', () => {
+  it('uses token-derived learner progress URLs and serializes filters', async () => {
+    const client = new ApiClient('/api')
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    await client.learnerProgressHistory({ subject: 'Mathematics', term: 2 }, 'opaque', 20)
+    expect(fetchMock).toHaveBeenCalledWith('/api/progress/learner/assessments?subject=Mathematics&term=2&cursor=opaque&limit=20', expect.any(Object))
+  })
+
+  it('keeps the owned learner id in every parent progress URL', async () => {
+    const client = new ApiClient('/api')
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ scope: {}, items: [], data_quality: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    await client.parentSubjectPerformance(42)
+    expect(fetchMock).toHaveBeenCalledWith('/api/progress/parent/learners/42/subjects', expect.any(Object))
+  })
+})

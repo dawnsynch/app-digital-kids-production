@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test'
 
 const learnerPages = [
   ['/achievements', 'Achievements'],
-  ['/progress', 'My Progress'],
   ['/profile', 'My Profile'],
   ['/help', 'Help'],
   ['/settings', 'Settings'],
@@ -43,10 +42,10 @@ test.describe('Phase 2A learner pages', () => {
     await expect(page.locator('.achievement-badge')).toHaveCount(6)
   })
 
-  test('progress practice action routes to Practice', async ({ page }) => {
+  test('progress requires an authenticated learner session', async ({ page }) => {
     await page.goto('/progress')
-    await page.getByRole('button', { name: 'Practice Fractions', exact: true }).first().click()
-    await expect(page).toHaveURL(/\/practice$/)
+    await expect(page).toHaveURL(/\/parent\/sign-in$/)
+    await expect(page.getByText(/sign in.*continue|session.*required/i).first()).toBeVisible()
   })
 
   test('profile editing is clearly local and updates the preview', async ({ page }) => {

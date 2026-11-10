@@ -4,7 +4,7 @@ Consolidated Phase 1 repository containing the existing FastAPI MVP and the exis
 
 ## Status
 
-**Phase 2B recommendation: CONDITIONAL GO for Phase 2C discovery/contract design; NO GO for analytics implementation or production.** Learners can submit one immutable final-answer snapshot; the owning parent independently marks, reviews, and releases it; the learner sees feedback only after release. See the [Phase 2B report](docs/mvp1-integration/phase2b-answer-submission-marking.md).
+**Phase 2C recommendation: CONDITIONAL GO for staged deployment after final verification and owner approval.** Learner and parent progress now uses only validated, released assessments. See the [Phase 2C implementation report](docs/mvp1-integration/phase2c/10-implementation-and-verification.md).
 
 ## Repository layout
 
@@ -66,7 +66,7 @@ Apply migrations to a backup-tested environment before using Phase 2B:
 alembic upgrade head
 ```
 
-This reaches revision `20261110_03`. Do not run it against the only copy of a SQLite database; follow the backup/restore procedure linked below.
+This reaches revision `20261110_04`, which adds the measured released-assessment lookup index. Do not run it against the only copy of a SQLite database; follow the backup/restore procedure linked below.
 
 ### Legacy Streamlit reference
 
@@ -139,5 +139,7 @@ python3 scripts/sqlite_backup.py \
 - [Phase 2A CBC practice integration](docs/mvp1-integration/phase2a-cbc-practice.md)
 - [Phase 2B answer submission, parent marking, and feedback](docs/mvp1-integration/phase2b-answer-submission-marking.md)
 
-Phase 2C implementation must not begin until the Phase 2B conditional-GO dependencies in the integration report are accepted.
+- [Phase 2C discovery and implementation documents](docs/mvp1-integration/phase2c/)
+
+Phase 2C preserves the Phase 2B assessment lifecycle. `/learner/dashboard` and `/learner/progress` use token-derived learner analytics; `/parent/progress` requires an explicitly selected owned learner and never combines siblings. The old family summary is retired with HTTP 410, while the deprecated per-student route remains released-score-safe for compatibility.
 

@@ -298,3 +298,122 @@ export interface ProgressSummary {
   }>
   learning_interactions: unknown[]
 }
+
+export interface ProgressFilters {
+  releasedFrom?: string
+  releasedTo?: string
+  subject?: string
+  strand?: string
+  grade?: number
+  term?: number
+}
+
+export interface AnalyticsScope {
+  learner_id: number
+  released_from: string | null
+  released_to: string | null
+  subject: string | null
+  strand: string | null
+  grade: number | null
+  term: number | null
+}
+
+export interface DataQualitySummary {
+  included_released_assessments: number
+  excluded_unreleased: number
+  excluded_invalid_marks: number
+  excluded_legacy_unreconciled: number
+}
+
+export interface PracticeArea {
+  dimension: 'subject' | 'strand'
+  subject: string
+  strand: string | null
+  average_percentage: number
+  assessment_count: number
+  latest_percentage: number
+  last_released_at: string
+  reason: 'average_below_threshold'
+}
+
+export interface ProgressAnalyticsSummary {
+  scope: AnalyticsScope
+  completed_assessments: number
+  average_percentage: number | null
+  latest_percentage: number | null
+  last_released_at: string | null
+  practice_areas: PracticeArea[]
+  practice_areas_status: 'available' | 'insufficient_data' | 'no_qualifying_areas'
+  data_quality: DataQualitySummary
+}
+
+export interface AssessmentHistoryItem {
+  assessment_id: number
+  grade: number
+  term: number
+  subject: string
+  strand: string
+  score: number
+  total_marks: number
+  percentage: number
+  submitted_at: string
+  marking_completed_at: string
+  released_at: string
+  marking_version: number
+}
+
+export interface AssessmentHistoryPage {
+  items: AssessmentHistoryItem[]
+  next_cursor: string | null
+}
+
+export type PerformanceClassification = 'strong' | 'developing' | 'needs_practice' | 'insufficient_data'
+
+export interface PerformanceGroup {
+  subject: string
+  strand: string | null
+  average_percentage: number
+  assessment_count: number
+  latest_percentage: number
+  last_released_at: string
+  classification: PerformanceClassification
+}
+
+export interface PerformanceGroupResponse {
+  scope: AnalyticsScope
+  items: PerformanceGroup[]
+  data_quality: DataQualitySummary
+}
+
+export interface TrendWindow {
+  average_percentage: number
+  assessment_count: number
+  released_from: string
+  released_to: string
+}
+
+export interface PerformanceTrendResponse {
+  scope: AnalyticsScope
+  status: 'available' | 'insufficient_data'
+  dimension: 'subject' | 'strand'
+  key: string
+  earlier: TrendWindow | null
+  later: TrendWindow | null
+  delta_percentage_points: number | null
+  direction: 'improving' | 'stable' | 'declining' | null
+  points: AssessmentHistoryItem[]
+}
+
+export interface AssessmentActivity {
+  kind: 'assessment_released'
+  occurred_at: string
+  assessment_id: number
+  subject: string
+  strand: string
+  percentage: number
+}
+
+export interface ActivityPage {
+  items: AssessmentActivity[]
+  next_cursor: string | null
+}

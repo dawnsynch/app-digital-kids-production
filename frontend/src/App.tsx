@@ -23,6 +23,7 @@ import AuthenticatedLearnerDashboardPage from './pages/AuthenticatedLearnerDashb
 import PracticeQuestionPage from './pages/PracticeQuestionPage'
 import ParentAssessmentsPage from './pages/ParentAssessmentsPage'
 import ParentAssessmentDetailPage from './pages/ParentAssessmentDetailPage'
+import ParentProgressPage from './pages/ParentProgressPage'
 
 export default function App() {
   return (
@@ -39,6 +40,7 @@ export default function App() {
             <Route path="select-learner" element={<ParentSelectLearnerPage />} />
             <Route path="assessments" element={<ParentAssessmentsPage />} />
             <Route path="assessments/:assessmentId" element={<ParentAssessmentDetailPage />} />
+            <Route path="progress" element={<ParentProgressPage />} />
           </Route>
         </Route>
         <Route element={<ParentAuthLayout />}>
@@ -51,6 +53,7 @@ export default function App() {
             <Route path="/learner/practice/:assessmentId" element={<PracticeQuestionPage />} />
             <Route path="/learner/subjects" element={<ChooseSubjectsPage />} />
             <Route path="/learner/subjects/mathematics" element={<MathematicsPage />} />
+            <Route path="/learner/progress" element={<ProgressPage />} />
           </Route>
         </Route>
         <Route element={<AppLayout />}>
@@ -62,7 +65,7 @@ export default function App() {
           <Route path="/coding-technology" element={<CodingTechnologyPage />} />
           <Route path="/bible-learning" element={<BibleLearningPage />} />
           <Route path="/achievements" element={<AchievementsPage />} />
-          <Route path="/progress" element={<ProgressPage />} />
+          <Route path="/progress" element={<Navigate to="/learner/progress" replace />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/help" element={<HelpPage />} />
           <Route path="/settings" element={<SettingsPage />} />

@@ -82,7 +82,7 @@ export default function AppLayout() {
       return
     }
     if (id === 'progress') {
-      navigate('/progress')
+      navigate(user?.role === 'learner' ? '/learner/progress' : '/progress')
       return
     }
     if (id === 'profile') {

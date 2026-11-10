@@ -2,7 +2,7 @@
 
 ## Conventions
 
-These are design contracts only. They are not implemented in Phase 2C.
+These contracts are implemented in Phase 2C. Assessment activity is intentionally limited to `assessment_released`; untrusted general learning interactions remain deferred.
 
 - Prefix: `/progress` to match the existing router.
 - Learner endpoints derive `student_id` exclusively from the authenticated learner token/session; they never accept a learner ID.
@@ -170,5 +170,5 @@ Accepts `kind=assessment_released|learning_interaction|all`, date filters, curso
 
 ## Legacy transition
 
-`GET /progress/student/{student_id}` and `GET /progress/summary` remain compatibility endpoints initially. They should be marked deprecated in OpenAPI only when all Streamlit/React consumers have a migration plan. New UI work must use the role-specific contracts. No existing endpoint is removed as part of Phase 2C discovery.
+`GET /progress/student/{student_id}` is marked deprecated and retains its response shape, but averages/counts include only eligible released results and unreleased rows have score fields masked. Its existing ownership dependency remains enforced. `GET /progress/summary` is marked deprecated and returns `410 Gone` because its cross-sibling family aggregation cannot satisfy the approved isolation contract. React uses only the role-specific contracts.
 

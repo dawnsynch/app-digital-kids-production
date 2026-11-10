@@ -18,6 +18,12 @@ import type {
   ParentAssessmentDetail,
   ParentAssessmentListItem,
   AssessmentStatusResponse,
+  ActivityPage,
+  AssessmentHistoryPage,
+  PerformanceGroupResponse,
+  PerformanceTrendResponse,
+  ProgressAnalyticsSummary,
+  ProgressFilters,
   ProgressSummary,
   RevisionAnswer,
   RevisionAssessment,
@@ -152,6 +158,44 @@ export class ApiClient {
   codingLesson = (payload: CodingLessonRequest) => this.request<CodingLesson>('/learning/coding', { method: 'POST', body: payload })
   spiritualLesson = (payload: SpiritualLessonRequest) => this.request<SpiritualLesson>('/learning/spiritual', { method: 'POST', body: payload })
   studentProgress = (studentId: number) => this.request<ProgressSummary>(`/progress/student/${studentId}`)
+
+  private progressQuery(filters: ProgressFilters = {}, extra: Record<string, string | number | undefined> = {}) {
+    const query = new URLSearchParams()
+    if (filters.releasedFrom) query.set('released_from', filters.releasedFrom)
+    if (filters.releasedTo) query.set('released_to', filters.releasedTo)
+    if (filters.subject) query.set('subject', filters.subject)
+    if (filters.strand) query.set('strand', filters.strand)
+    if (filters.grade) query.set('grade', String(filters.grade))
+    if (filters.term) query.set('term', String(filters.term))
+    Object.entries(extra).forEach(([key, value]) => { if (value !== undefined) query.set(key, String(value)) })
+    return query.size ? `?${query}` : ''
+  }
+
+  learnerProgressSummary = (filters: ProgressFilters = {}) =>
+    this.request<ProgressAnalyticsSummary>(`/progress/learner/summary${this.progressQuery(filters)}`)
+  learnerProgressHistory = (filters: ProgressFilters = {}, cursor?: string, limit = 10) =>
+    this.request<AssessmentHistoryPage>(`/progress/learner/assessments${this.progressQuery(filters, { cursor, limit })}`)
+  learnerSubjectPerformance = (filters: ProgressFilters = {}) =>
+    this.request<PerformanceGroupResponse>(`/progress/learner/subjects${this.progressQuery(filters)}`)
+  learnerStrandPerformance = (filters: ProgressFilters = {}) =>
+    this.request<PerformanceGroupResponse>(`/progress/learner/strands${this.progressQuery(filters)}`)
+  learnerProgressTrend = (dimension: 'subject' | 'strand', key: string, filters: ProgressFilters = {}) =>
+    this.request<PerformanceTrendResponse>(`/progress/learner/trend${this.progressQuery(filters, { dimension, key })}`)
+  learnerProgressActivity = (filters: ProgressFilters = {}, cursor?: string, limit = 10) =>
+    this.request<ActivityPage>(`/progress/learner/activity${this.progressQuery(filters, { cursor, limit })}`)
+
+  parentProgressSummary = (studentId: number, filters: ProgressFilters = {}) =>
+    this.request<ProgressAnalyticsSummary>(`/progress/parent/learners/${studentId}/summary${this.progressQuery(filters)}`)
+  parentProgressHistory = (studentId: number, filters: ProgressFilters = {}, cursor?: string, limit = 10) =>
+    this.request<AssessmentHistoryPage>(`/progress/parent/learners/${studentId}/assessments${this.progressQuery(filters, { cursor, limit })}`)
+  parentSubjectPerformance = (studentId: number, filters: ProgressFilters = {}) =>
+    this.request<PerformanceGroupResponse>(`/progress/parent/learners/${studentId}/subjects${this.progressQuery(filters)}`)
+  parentStrandPerformance = (studentId: number, filters: ProgressFilters = {}) =>
+    this.request<PerformanceGroupResponse>(`/progress/parent/learners/${studentId}/strands${this.progressQuery(filters)}`)
+  parentProgressTrend = (studentId: number, dimension: 'subject' | 'strand', key: string, filters: ProgressFilters = {}) =>
+    this.request<PerformanceTrendResponse>(`/progress/parent/learners/${studentId}/trend${this.progressQuery(filters, { dimension, key })}`)
+  parentProgressActivity = (studentId: number, filters: ProgressFilters = {}, cursor?: string, limit = 10) =>
+    this.request<ActivityPage>(`/progress/parent/learners/${studentId}/activity${this.progressQuery(filters, { cursor, limit })}`)
 }
 
 const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') || '/api'

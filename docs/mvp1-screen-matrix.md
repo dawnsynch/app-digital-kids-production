@@ -6,7 +6,7 @@ Status meanings: **Available** = matching backend capability exists; **Integrate
 
 | React screen / route | Preserved UI behavior | Existing backend capability | Integration status | Required validation before GO |
 | --- | --- | --- | --- | --- |
-| Learning dashboard `/` | Streak, current learning, practice, chart, achievements | `/progress/student/{id}`, `/progress/summary`, interaction history | Partial / Preview | Map real attempts/interactions to supported cards; label unsupported streak/star metrics |
+| Learning dashboard `/learner/dashboard` | Released assessment count, average/latest score, subjects and recent results | `/progress/learner/summary`, `/subjects`, `/assessments` | **Integrated in Phase 2C** | Unsupported streak, achievement, duration and lesson metrics are not shown as analytics |
 | Learn `/learn` | Learning paths and recommendations | Coding and spiritual lesson generation; interaction records | Partial / Preview | Define which current cards map to existing modules without adding a catalog service |
 | Practice `/learner/practice` | Verified setup plus recent submitted/released assessments | learner options, generation, and recent-assessment APIs | **Integrated through Phase 2B** | Progress analytics remain out of scope |
 | Practice player `/learner/practice/:assessmentId` | Draft navigation, completion indicators, review, final submission, receipt, read-only state, released feedback | learner assessment, idempotent submit/status, and released-feedback APIs | **Integrated through Phase 2B** | Drafts remain memory-only until final submission; free text only |
@@ -25,8 +25,9 @@ Status meanings: **Available** = matching backend capability exists; **Integrate
 | Parent assessments `/parent/assessments` | Parent-owned assessment list with learner/status filters | **Integrated in Phase 2B**; shows submitted workflow states only and conceals other families. |
 | Parent assessment review `/parent/assessments/:assessmentId` | Immutable answers, parent guide, AI marking, explicit review/release, audit history | **Integrated in Phase 2B**; correction/versioning remains a later contract. |
 | Learner PIN `/learner/pin` | PIN setup, single-use handoff, redeem, learner identity, logout, and revocation endpoints | **Integrated in Phase 1C**; six-digit PIN is server-verified and browser-memory-only. Direct access without handoff is rejected. |
-| Verified learner dashboard `/learner/dashboard` | `GET /auth/learner/me`, revocable learner JWT/session | **Integrated in Phase 1C**; identity is real, while unrelated learning metrics remain preview content. |
-| Progress `/progress` | learner progress and parent summary endpoints | Partial; React is static. |
+| Verified learner dashboard `/learner/dashboard` | Learner identity plus released-only progress APIs | **Integrated through Phase 2C** with real assessment summary, subjects and recent released results. |
+| Learner progress `/learner/progress` | Learner summary/history/subject/strand/trend APIs | **Integrated in Phase 2C** with filters, bounded history, accessible chart text and empty/error states. `/progress` redirects through the learner guard. |
+| Parent progress `/parent/progress` | Parent-owned per-learner summary/history/subject/strand/trend APIs | **Integrated in Phase 2C**; one owned learner is selected at a time and sibling data is cleared on change. |
 | Achievements `/achievements` | No achievements endpoint | Gap. |
 | Profile `/profile` | `GET /auth/me`, `GET /students/{id}`; no update endpoint | Read-only partial. |
 | Settings `/settings` | No settings endpoint | Gap. |

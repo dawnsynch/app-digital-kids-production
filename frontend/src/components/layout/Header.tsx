@@ -36,25 +36,20 @@ export default function TopBar() {
           <span>{user?.role === 'learner' ? 'Verified learner' : 'Grade 6'}</span>
         </div>
 
-        <span className="stat-divider" aria-hidden="true" />
+        {user?.role !== 'learner' ? <>
+          <span className="stat-divider" aria-hidden="true" />
+          <div className="stat-chip stat-chip--plain">
+            <span className="stat-chip__emoji">🔥</span>
+            <span className="stat-chip__value">7<span className="stat-chip__label">Day Streak</span></span>
+          </div>
+          <span className="stat-divider" aria-hidden="true" />
+          <div className="stat-chip stat-chip--plain">
+            <span className="stat-chip__emoji">⭐</span>
+            <span className="stat-chip__value">820<span className="stat-chip__label">Stars</span></span>
+          </div>
+        </> : null}
 
-        <div className="stat-chip stat-chip--plain">
-          <span className="stat-chip__emoji">🔥</span>
-          <span className="stat-chip__value">
-            7<span className="stat-chip__label">Day Streak</span>
-          </span>
-        </div>
-
-        <span className="stat-divider" aria-hidden="true" />
-
-        <div className="stat-chip stat-chip--plain">
-          <span className="stat-chip__emoji">⭐</span>
-          <span className="stat-chip__value">
-            820<span className="stat-chip__label">Stars</span>
-          </span>
-        </div>
-
-        <div className="topbar__bell" ref={bellRef}>
+        {user?.role !== 'learner' ? <div className="topbar__bell" ref={bellRef}>
           <button
             type="button"
             className="icon-button"
@@ -89,7 +84,7 @@ export default function TopBar() {
               </button>
             </div>
           )}
-        </div>
+        </div> : null}
 
         <button
           type="button"

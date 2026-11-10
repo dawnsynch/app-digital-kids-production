@@ -450,3 +450,111 @@ class ProgressSummary(BaseModel):
     average_percentage: float | None
     recent_attempts: list[ProgressItem]
     learning_interactions: list[LearningInteractionOut] = Field(default_factory=list)
+
+
+class AnalyticsScope(BaseModel):
+    learner_id: int
+    released_from: datetime | None = None
+    released_to: datetime | None = None
+    subject: str | None = None
+    strand: str | None = None
+    grade: int | None = None
+    term: int | None = None
+
+
+class DataQualitySummary(BaseModel):
+    included_released_assessments: int = 0
+    excluded_unreleased: int = 0
+    excluded_invalid_marks: int = 0
+    excluded_legacy_unreconciled: int = 0
+
+
+class PracticeArea(BaseModel):
+    dimension: str
+    subject: str
+    strand: str | None = None
+    average_percentage: float
+    assessment_count: int
+    latest_percentage: float
+    last_released_at: datetime
+    reason: str = "average_below_threshold"
+
+
+class ProgressAnalyticsSummary(BaseModel):
+    scope: AnalyticsScope
+    completed_assessments: int
+    average_percentage: float | None
+    latest_percentage: float | None
+    last_released_at: datetime | None
+    practice_areas: list[PracticeArea] = Field(default_factory=list)
+    practice_areas_status: str
+    data_quality: DataQualitySummary
+
+
+class AssessmentHistoryItem(BaseModel):
+    assessment_id: int
+    grade: int
+    term: int
+    subject: str
+    strand: str
+    score: float
+    total_marks: float
+    percentage: float
+    submitted_at: datetime
+    marking_completed_at: datetime
+    released_at: datetime
+    marking_version: int
+
+
+class AssessmentHistoryPage(BaseModel):
+    items: list[AssessmentHistoryItem]
+    next_cursor: str | None = None
+
+
+class PerformanceGroup(BaseModel):
+    subject: str
+    strand: str | None = None
+    average_percentage: float
+    assessment_count: int
+    latest_percentage: float
+    last_released_at: datetime
+    classification: str
+
+
+class PerformanceGroupResponse(BaseModel):
+    scope: AnalyticsScope
+    items: list[PerformanceGroup]
+    data_quality: DataQualitySummary
+
+
+class TrendWindow(BaseModel):
+    average_percentage: float
+    assessment_count: int
+    released_from: datetime
+    released_to: datetime
+
+
+class PerformanceTrendResponse(BaseModel):
+    scope: AnalyticsScope
+    status: str
+    dimension: str
+    key: str
+    earlier: TrendWindow | None = None
+    later: TrendWindow | None = None
+    delta_percentage_points: float | None = None
+    direction: str | None = None
+    points: list[AssessmentHistoryItem] = Field(default_factory=list)
+
+
+class AssessmentActivity(BaseModel):
+    kind: str = "assessment_released"
+    occurred_at: datetime
+    assessment_id: int
+    subject: str
+    strand: str
+    percentage: float
+
+
+class ActivityPage(BaseModel):
+    items: list[AssessmentActivity]
+    next_cursor: str | None = None
