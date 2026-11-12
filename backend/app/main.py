@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .config import get_settings
 from .database import init_db
-from .routes import admin, assessment_workflow, auth, hobbies, learner_auth, learning_interactions, students, revision, learning, progress
+from .routes import admin, assessment_workflow, auth, hobbies, learner_auth, learning_interactions, parent_dashboard, students, revision, learning, progress
 
 settings = get_settings()
 
@@ -57,3 +57,4 @@ app.include_router(learning.router)
 app.include_router(hobbies.router)
 app.include_router(learning_interactions.router)
 app.include_router(progress.router)
+app.include_router(parent_dashboard.router)

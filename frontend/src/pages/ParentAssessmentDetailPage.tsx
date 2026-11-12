@@ -42,7 +42,7 @@ export default function ParentAssessmentDetailPage() {
   if (!assessment) return null
 
   return <main className="parent-workflow parent-review" aria-labelledby="parent-review-title">
-    <header className="parent-workflow__header"><div><p>{assessment.learner_name} · Grade {assessment.grade}</p><h1 id="parent-review-title">{assessment.subject} · {assessment.strand}</h1><span>Submitted learner answers are read-only.</span></div><div><span className={`assessment-status assessment-status--${assessment.status}`}>{assessment.status.replace('_', ' ')}</span><button type="button" onClick={() => navigate('/parent/assessments')}>Back to Assessments</button></div></header>
+    <header className="parent-workflow__header"><div><p>{assessment.learner_name} · Grade {assessment.grade}</p><h1 id="parent-review-title">{assessment.subject} · {assessment.strand}</h1><span>Submitted learner answers are read-only.</span></div><div><span className={`assessment-status assessment-status--${assessment.status}`}>{assessment.status.replace('_', ' ')}</span><button type="button" onClick={() => navigate('/parent/dashboard')}>Dashboard</button><button type="button" onClick={() => navigate('/parent/assessments')}>Back to Assessments</button></div></header>
     {error ? <div className="parent-workflow__error" role="alert">{error}</div> : null}
     <section className="parent-workflow__panel">
       <div className="parent-review__questions">{assessment.questions.map((question, index) => {

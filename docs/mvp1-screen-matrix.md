@@ -21,6 +21,7 @@ Status meanings: **Available** = matching backend capability exists; **Integrate
 | --- | --- | --- |
 | Parent registration `/parent/register` | `POST /auth/register-parent` | **Integrated in Phase 1A**. Phone/consent fields are UI-only and not persisted backend fields. |
 | Parent sign-in `/parent/sign-in` | `POST /auth/login`, `GET /auth/me` | **Integrated in Phase 1A** with real credentials and in-memory bearer session. |
+| Parent dashboard `/parent/dashboard` | `GET /parent/dashboard` composition contract plus existing released analytics and review lifecycle | **Integrated in Phase 3A**. Shows authenticated parent identity, owned learners, exactly one selected learner's released-only metrics/history, bounded pending review queue, lifecycle counts, loading/empty/error/session-expiry states, and links to existing parent workflows. |
 | Learner selection `/parent/select-learner` | `GET/POST /students`, `GET/PATCH /students/{id}` | **Integrated in Phase 1B** with real parent-owned data, create/view/edit, loading/empty/error/retry states, and memory-only authorized selection. |
 | Parent assessments `/parent/assessments` | Parent-owned assessment list with learner/status filters | **Integrated in Phase 2B**; shows submitted workflow states only and conceals other families. |
 | Parent assessment review `/parent/assessments/:assessmentId` | Immutable answers, parent guide, AI marking, explicit review/release, audit history | **Integrated in Phase 2B**; correction/versioning remains a later contract. |

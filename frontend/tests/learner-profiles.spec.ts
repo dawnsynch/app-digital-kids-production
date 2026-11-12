@@ -27,6 +27,8 @@ async function registerUiParent(page: Page, label = 'Phase One B Parent') {
   await page.getByRole('checkbox', { name: /I agree to the Terms of Use/ }).check()
   await page.getByRole('checkbox', { name: /I confirm that I am a parent/ }).check()
   await page.getByRole('button', { name: /Create Parent Account/i }).click()
+  await expect(page).toHaveURL(/\/parent\/dashboard$/)
+  await page.getByRole('button', { name: 'Manage Learners' }).click()
   await expect(page).toHaveURL(/\/parent\/select-learner$/)
   return account
 }
@@ -66,6 +68,7 @@ test.describe('Phase 1B learner profiles', () => {
     await page.getByLabel('Email Address').fill(account.email)
     await page.getByLabel('Password', { exact: true }).fill(account.password)
     await page.getByRole('button', { name: /^Sign In/ }).click()
+    await page.getByRole('button', { name: 'Manage Learners' }).click()
     await expect(page.getByRole('heading', { name: 'Existing Learner' })).toBeVisible()
     await expect(page.getByText('Grade 6')).toBeVisible()
   })
@@ -156,6 +159,7 @@ test.describe('Phase 1B learner profiles', () => {
     await page.getByLabel('Email Address').fill(account.email)
     await page.getByLabel('Password', { exact: true }).fill(account.password)
     await page.getByRole('button', { name: /^Sign In/ }).click()
+    await page.getByRole('button', { name: 'Manage Learners' }).click()
     await expect(page.getByRole('heading', { name: 'Session Learner' })).toBeVisible()
     await expect(page.getByText('✓ Selected learner')).not.toBeVisible()
   })

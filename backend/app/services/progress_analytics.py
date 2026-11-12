@@ -169,6 +169,34 @@ def grouped(items: list[EligibleAssessment], dimension: Literal["subject", "stra
     return output
 
 
+def build_summary(db: Session, student_id: int, filters: ProgressFilters) -> dict:
+    """Build the canonical released-assessment summary used by every surface."""
+    items, quality = load_analytics(db, student_id, filters)
+    subject_groups = grouped(items, "subject")
+    strand_groups = grouped(items, "strand")
+    practice_areas = []
+    for dimension, groups in (("subject", subject_groups), ("strand", strand_groups)):
+        for group in groups:
+            if group["assessment_count"] >= MIN_CLASSIFICATION_SAMPLE and group["average_percentage"] < PRACTICE_THRESHOLD:
+                practice_areas.append({
+                    "dimension": dimension, "subject": group["subject"], "strand": group["strand"],
+                    "average_percentage": group["average_percentage"], "assessment_count": group["assessment_count"],
+                    "latest_percentage": group["latest_percentage"], "last_released_at": group["last_released_at"],
+                    "reason": "average_below_threshold",
+                })
+    practice_areas.sort(key=lambda item: (item["average_percentage"], -item["last_released_at"].timestamp()))
+    all_groups = strand_groups or subject_groups
+    has_evidence = any(group["assessment_count"] >= MIN_CLASSIFICATION_SAMPLE for group in all_groups)
+    practice_status = "available" if practice_areas else ("no_qualifying_areas" if has_evidence else "insufficient_data")
+    return {
+        "scope": scope_payload(student_id, filters), "completed_assessments": len(items),
+        "average_percentage": round(sum(item.percentage for item in items) / len(items), 2) if items else None,
+        "latest_percentage": round(items[0].percentage, 2) if items else None,
+        "last_released_at": utc_datetime(items[0].attempt.released_at) if items else None,
+        "practice_areas": practice_areas, "practice_areas_status": practice_status, "data_quality": quality,
+    }
+
+
 def encode_cursor(item: EligibleAssessment) -> str:
     payload = json.dumps([utc_datetime(item.attempt.released_at).isoformat(), item.attempt.id], separators=(",", ":"))
     return base64.urlsafe_b64encode(payload.encode()).rstrip(b"=").decode()

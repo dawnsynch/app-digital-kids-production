@@ -38,7 +38,7 @@ export default function ParentSignInPage() {
         setErrors({ form: 'This sign-in is for parent and guardian accounts only.' })
         return
       }
-      navigate(state?.from || '/parent/select-learner', { replace: true })
+      navigate(state?.from || '/parent/dashboard', { replace: true })
     } catch (error) {
       setErrors({ form: authenticationErrorMessage(error, 'We could not sign you in. Please try again.') })
     } finally {

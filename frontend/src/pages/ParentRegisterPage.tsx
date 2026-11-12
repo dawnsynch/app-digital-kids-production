@@ -39,7 +39,7 @@ export default function ParentRegisterPage() {
     setFeedback('')
     try {
       await register({ full_name: values.name.trim(), email: values.email.trim().toLowerCase(), password: values.password })
-      navigate('/parent/select-learner', { replace: true, state: { registrationSuccess: true } })
+      navigate('/parent/dashboard', { replace: true, state: { registrationSuccess: true } })
     } catch (error) {
       setFeedback(authenticationErrorMessage(error, 'We could not create the account. Please try again.'))
     } finally {

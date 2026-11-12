@@ -24,6 +24,7 @@ import PracticeQuestionPage from './pages/PracticeQuestionPage'
 import ParentAssessmentsPage from './pages/ParentAssessmentsPage'
 import ParentAssessmentDetailPage from './pages/ParentAssessmentDetailPage'
 import ParentProgressPage from './pages/ParentProgressPage'
+import ParentDashboardPage from './pages/ParentDashboardPage'
 
 export default function App() {
   return (
@@ -37,6 +38,7 @@ export default function App() {
             <Route path="sign-in" element={<ParentSignInPage />} />
           </Route>
           <Route element={<ParentRoute />}>
+            <Route path="dashboard" element={<ParentDashboardPage />} />
             <Route path="select-learner" element={<ParentSelectLearnerPage />} />
             <Route path="assessments" element={<ParentAssessmentsPage />} />
             <Route path="assessments/:assessmentId" element={<ParentAssessmentDetailPage />} />

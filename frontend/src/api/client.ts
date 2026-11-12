@@ -17,6 +17,7 @@ import type {
   ParentRegistration,
   ParentAssessmentDetail,
   ParentAssessmentListItem,
+  ParentDashboardResponse,
   AssessmentStatusResponse,
   ActivityPage,
   AssessmentHistoryPage,
@@ -137,6 +138,14 @@ export class ApiClient {
     if (filters.status) query.set('status', filters.status)
     const suffix = query.size ? `?${query}` : ''
     return this.request<ParentAssessmentListItem[]>(`/revision/parent/assessments${suffix}`)
+  }
+  parentDashboard = (options: { studentId?: number; reviewCursor?: string; reviewLimit?: number; recentLimit?: number } = {}) => {
+    const query = new URLSearchParams()
+    if (options.studentId) query.set('student_id', String(options.studentId))
+    if (options.reviewCursor) query.set('review_cursor', options.reviewCursor)
+    if (options.reviewLimit) query.set('review_limit', String(options.reviewLimit))
+    if (options.recentLimit) query.set('recent_limit', String(options.recentLimit))
+    return this.request<ParentDashboardResponse>(`/parent/dashboard${query.size ? `?${query}` : ''}`)
   }
   parentAssessment = (assessmentId: number) =>
     this.request<ParentAssessmentDetail>(`/revision/parent/assessments/${assessmentId}`)

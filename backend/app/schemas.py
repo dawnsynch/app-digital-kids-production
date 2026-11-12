@@ -558,3 +558,40 @@ class AssessmentActivity(BaseModel):
 class ActivityPage(BaseModel):
     items: list[AssessmentActivity]
     next_cursor: str | None = None
+
+
+class ParentDashboardIdentity(BaseModel):
+    id: int
+    full_name: str
+    email: str | None = None
+
+
+class ParentDashboardLearner(BaseModel):
+    id: int
+    name: str
+    grade: int
+    age_group: str | None = None
+    created_at: datetime
+
+
+class ParentDashboardReviewCounts(BaseModel):
+    submitted: int = 0
+    marking: int = 0
+    marking_failed: int = 0
+    needs_review: int = 0
+    marked: int = 0
+
+
+class ParentDashboardReviewPage(BaseModel):
+    items: list[ParentAssessmentListItem] = Field(default_factory=list)
+    next_cursor: str | None = None
+
+
+class ParentDashboardResponse(BaseModel):
+    parent: ParentDashboardIdentity
+    learners: list[ParentDashboardLearner] = Field(default_factory=list)
+    selected_learner: ParentDashboardLearner | None = None
+    progress: ProgressAnalyticsSummary | None = None
+    recent_released: list[AssessmentHistoryItem] = Field(default_factory=list)
+    review_counts: ParentDashboardReviewCounts
+    review_queue: ParentDashboardReviewPage

@@ -233,6 +233,38 @@ export interface ParentAssessmentDetail extends ParentAssessmentListItem {
   audit_events: AssessmentAuditEvent[]
 }
 
+export interface ParentDashboardIdentity {
+  id: number
+  full_name: string
+  email: string | null
+}
+
+export interface ParentDashboardLearner {
+  id: number
+  name: string
+  grade: 5 | 6 | 7
+  age_group: string | null
+  created_at: string
+}
+
+export interface ParentDashboardReviewCounts {
+  submitted: number
+  marking: number
+  marking_failed: number
+  needs_review: number
+  marked: number
+}
+
+export interface ParentDashboardResponse {
+  parent: ParentDashboardIdentity
+  learners: ParentDashboardLearner[]
+  selected_learner: ParentDashboardLearner | null
+  progress: ProgressAnalyticsSummary | null
+  recent_released: AssessmentHistoryItem[]
+  review_counts: ParentDashboardReviewCounts
+  review_queue: { items: ParentAssessmentListItem[]; next_cursor: string | null }
+}
+
 export interface AssessmentStatusResponse {
   assessment_id: number
   status: string

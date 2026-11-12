@@ -19,6 +19,8 @@ async function registerParent(page: Page, label = 'Secure Parent') {
   await page.getByRole('checkbox', { name: /I agree to the Terms of Use/ }).check()
   await page.getByRole('checkbox', { name: /I confirm that I am a parent/ }).check()
   await page.getByRole('button', { name: /Create Parent Account/i }).click()
+  await expect(page).toHaveURL(/\/parent\/dashboard$/)
+  await page.getByRole('button', { name: 'Manage Learners' }).click()
   await expect(page).toHaveURL(/\/parent\/select-learner$/)
   return account
 }

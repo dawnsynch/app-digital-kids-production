@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, apiClient } from '../api/client'
 import type { ParentAssessmentListItem, Student } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
@@ -9,7 +9,8 @@ const STATUS_OPTIONS = ['', 'submitted', 'marking', 'marking_failed', 'needs_rev
 export default function ParentAssessmentsPage() {
   const [assessments, setAssessments] = useState<ParentAssessmentListItem[]>([])
   const [learners, setLearners] = useState<Student[]>([])
-  const [studentFilter, setStudentFilter] = useState('')
+  const [searchParams] = useSearchParams()
+  const [studentFilter, setStudentFilter] = useState(searchParams.get('student_id') || '')
   const [statusFilter, setStatusFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -35,7 +36,7 @@ export default function ParentAssessmentsPage() {
   useEffect(() => { void apiClient.listStudents().then(setLearners).catch(() => undefined) }, [])
 
   return <main className="parent-workflow" aria-labelledby="parent-assessments-title">
-    <header className="parent-workflow__header"><div><p>Parent review workspace</p><h1 id="parent-assessments-title">Submitted Assessments</h1><span>Signed in as {user?.full_name}</span></div><div><button type="button" onClick={() => navigate('/parent/progress')}>Progress</button><button type="button" onClick={() => navigate('/parent/select-learner')}>Learners</button><button type="button" onClick={() => { logout(); navigate('/parent/sign-in') }}>Sign Out</button></div></header>
+    <header className="parent-workflow__header"><div><p>Parent review workspace</p><h1 id="parent-assessments-title">Submitted Assessments</h1><span>Signed in as {user?.full_name}</span></div><div><button type="button" onClick={() => navigate('/parent/dashboard')}>Dashboard</button><button type="button" onClick={() => navigate('/parent/progress')}>Progress</button><button type="button" onClick={() => navigate('/parent/select-learner')}>Learners</button><button type="button" onClick={() => { logout(); navigate('/parent/sign-in') }}>Sign Out</button></div></header>
     <section className="parent-workflow__panel">
       <div className="parent-workflow__filters"><label htmlFor="assessment-learner-filter">Learner</label><select id="assessment-learner-filter" value={studentFilter} onChange={(event) => setStudentFilter(event.target.value)}><option value="">All learners</option>{learners.map((learner) => <option key={learner.id} value={learner.id}>{learner.name}</option>)}</select><label htmlFor="assessment-status-filter">Status</label><select id="assessment-status-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>{STATUS_OPTIONS.map((status) => <option key={status || 'all'} value={status}>{status ? status.replace('_', ' ') : 'All submitted assessments'}</option>)}</select><button type="button" onClick={() => void load()} disabled={loading}>Refresh</button></div>
       {loading ? <p role="status">Loading submitted assessments…</p> : null}

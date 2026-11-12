@@ -11,8 +11,8 @@ from ..models import AssessmentAttempt, Student, User
 from ..schemas import ActivityPage, AssessmentHistoryPage, PerformanceGroupResponse, PerformanceTrendResponse, ProgressAnalyticsSummary, ProgressSummary
 from ..security import get_current_user, require_learner, require_parent
 from ..services.progress_analytics import (
-    MIN_CLASSIFICATION_SAMPLE, PRACTICE_THRESHOLD, STABLE_DELTA, EligibleAssessment, ProgressFilters,
-    grouped, history_item, load_analytics, page, scope_payload, utc_datetime,
+    STABLE_DELTA, EligibleAssessment, ProgressFilters, build_summary, grouped, history_item,
+    load_analytics, page, scope_payload, utc_datetime,
 )
 
 router = APIRouter(prefix="/progress", tags=["progress"])
@@ -44,33 +44,6 @@ def _common_filters(
     term: int | None = Query(default=None, ge=1, le=3),
 ) -> ProgressFilters:
     return ProgressFilters(released_from, released_to, subject, strand, grade, term)
-
-
-def _summary(db: Session, student_id: int, filters: ProgressFilters) -> dict:
-    items, quality = load_analytics(db, student_id, filters)
-    subject_groups = grouped(items, "subject")
-    strand_groups = grouped(items, "strand")
-    practice_areas = []
-    for dimension, groups in (("subject", subject_groups), ("strand", strand_groups)):
-        for group in groups:
-            if group["assessment_count"] >= MIN_CLASSIFICATION_SAMPLE and group["average_percentage"] < PRACTICE_THRESHOLD:
-                practice_areas.append({
-                    "dimension": dimension, "subject": group["subject"], "strand": group["strand"],
-                    "average_percentage": group["average_percentage"], "assessment_count": group["assessment_count"],
-                    "latest_percentage": group["latest_percentage"], "last_released_at": group["last_released_at"],
-                    "reason": "average_below_threshold",
-                })
-    practice_areas.sort(key=lambda item: (item["average_percentage"], -item["last_released_at"].timestamp()))
-    all_groups = strand_groups or subject_groups
-    has_evidence = any(group["assessment_count"] >= MIN_CLASSIFICATION_SAMPLE for group in all_groups)
-    practice_status = "available" if practice_areas else ("no_qualifying_areas" if has_evidence else "insufficient_data")
-    return {
-        "scope": scope_payload(student_id, filters), "completed_assessments": len(items),
-        "average_percentage": round(sum(item.percentage for item in items) / len(items), 2) if items else None,
-        "latest_percentage": round(items[0].percentage, 2) if items else None,
-        "last_released_at": utc_datetime(items[0].attempt.released_at) if items else None,
-        "practice_areas": practice_areas, "practice_areas_status": practice_status, "data_quality": quality,
-    }
 
 
 def _history(db: Session, student_id: int, filters: ProgressFilters, cursor: str | None, limit: int) -> dict:
@@ -138,7 +111,7 @@ def _activity(db: Session, student_id: int, filters: ProgressFilters, cursor: st
 @router.get("/learner/summary", response_model=ProgressAnalyticsSummary)
 def learner_summary(response: Response, filters: ProgressFilters = Depends(_common_filters), db: Session = Depends(get_db), learner: User = Depends(require_learner)):
     _no_store(response)
-    return _summary(db, _learner_id(learner), filters)
+    return build_summary(db, _learner_id(learner), filters)
 
 
 @router.get("/learner/assessments", response_model=AssessmentHistoryPage)
@@ -175,7 +148,7 @@ def learner_activity(response: Response, kind: Literal["assessment_released"] = 
 def parent_summary(student_id: int, response: Response, filters: ProgressFilters = Depends(_common_filters), db: Session = Depends(get_db), parent: User = Depends(require_parent)):
     _no_store(response)
     _owned_learner(db, parent, student_id)
-    return _summary(db, student_id, filters)
+    return build_summary(db, student_id, filters)
 
 
 @router.get("/parent/learners/{student_id}/assessments", response_model=AssessmentHistoryPage)

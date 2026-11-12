@@ -96,6 +96,9 @@ test.describe('Phase 2B answer submission and parent-controlled marking', () => 
     await page.getByLabel('Email Address').fill(account.email)
     await page.getByLabel('Password', { exact: true }).fill(account.password)
     await page.getByRole('button', { name: 'Sign In', exact: true }).click()
+    await expect(page.getByRole('heading', { name: `Welcome, ${account.name}` })).toBeVisible()
+    await expect(page.locator('.parent-dashboard__review-counts article').filter({ hasText: 'Awaiting marking' }).getByText('1')).toBeVisible()
+    await expect(page.locator('.parent-dashboard__queue article').filter({ hasText: 'Mathematics' })).toBeVisible()
     await page.getByRole('button', { name: 'Assessment Review' }).click()
     await expect(page.getByRole('heading', { name: 'Submitted Assessments' })).toBeVisible()
     await page.locator('.parent-assessment-card').filter({ hasText: 'Workflow Learner' }).getByRole('button', { name: 'Review Assessment' }).click()
@@ -116,9 +119,17 @@ test.describe('Phase 2B answer submission and parent-controlled marking', () => 
       await page.screenshot({ path: `/tmp/digital-kids-phase2b-${testInfo.project.name}.png`, fullPage: true })
     }
 
-    await page.getByRole('button', { name: 'Back to Assessments' }).click()
-    await page.getByRole('button', { name: 'Progress' }).click()
-    await page.getByLabel('Learner', { exact: true }).selectOption({ label: 'Workflow Learner · Grade 5' })
+    await page.getByRole('button', { name: 'Dashboard' }).click()
+    await expect(page.getByRole('heading', { name: `Welcome, ${account.name}` })).toBeVisible()
+    await expect(page.locator('.parent-dashboard__metrics article').filter({ hasText: 'Released assessments' }).getByText('1')).toBeVisible()
+    await expect(page.locator('.parent-dashboard__results article').filter({ hasText: 'Mathematics' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    await expect(page.getByText('Day Streak')).toHaveCount(0)
+    await expect(page.getByText('Stars', { exact: true })).toHaveCount(0)
+    if (process.env.CAPTURE_PHASE3A_SCREENSHOTS === 'true') {
+      await page.screenshot({ path: `/tmp/digital-kids-phase3a-${testInfo.project.name}.png`, fullPage: true })
+    }
+    await page.getByRole('button', { name: 'Detailed progress' }).click()
     await expect(page.getByRole('heading', { name: 'Released assessment performance' })).toBeVisible()
     await expect(page.locator('.analytics-metrics article').filter({ hasText: 'Released assessments' }).getByText('1')).toBeVisible()
     await expect(page.locator('.analytics-history-list article').filter({ hasText: 'Mathematics' })).toBeVisible()
@@ -150,6 +161,8 @@ test.describe('Phase 2B answer submission and parent-controlled marking', () => 
     const owner = await registerParentAndLearner(request, 'Workflow Owner')
     const intruder = await registerParentAndLearner(request, 'Workflow Intruder')
     const learnerHeaders = { Authorization: `Bearer ${owner.learner.access_token}` }
+    expect((await request.get(`${apiBase}/parent/dashboard?student_id=${owner.student.id}`, { headers: learnerHeaders })).status()).toBe(403)
+    expect((await request.get(`${apiBase}/parent/dashboard?student_id=${owner.student.id}`, { headers: { Authorization: `Bearer ${intruder.parent.access_token}` } })).status()).toBe(404)
     const generated = await request.post(`${apiBase}/revision/learner/generate`, {
       headers: learnerHeaders,
       data: { request_id: `phase2b_${Date.now()}_generate`, term: 1, subject: 'Mathematics', strand: 'Fractions', difficulty: 'Easy', question_count: 5 },

@@ -44,3 +44,13 @@ describe('ApiClient progress contracts', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/progress/parent/learners/42/subjects', expect.any(Object))
   })
 })
+
+describe('ApiClient parent dashboard contract', () => {
+  it('serializes the selected learner and bounded review cursor', async () => {
+    const client = new ApiClient('/api')
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    await client.parentDashboard({ studentId: 42, reviewCursor: 'opaque', reviewLimit: 5, recentLimit: 4 })
+    expect(fetchMock).toHaveBeenCalledWith('/api/parent/dashboard?student_id=42&review_cursor=opaque&review_limit=5&recent_limit=4', expect.any(Object))
+  })
+})

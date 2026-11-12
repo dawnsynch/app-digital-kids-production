@@ -4,7 +4,7 @@ Consolidated Phase 1 repository containing the existing FastAPI MVP and the exis
 
 ## Status
 
-**Phase 2C recommendation: CONDITIONAL GO for staged deployment after final verification and owner approval.** Learner and parent progress now uses only validated, released assessments. See the [Phase 2C implementation report](docs/mvp1-integration/phase2c/10-implementation-and-verification.md).
+**Phase 3A recommendation: GO for functional parent-dashboard validation; CONDITIONAL GO for Phase 3B discovery and contract design only.** The authenticated parent landing page now shows owned learners, one learner's released-only analytics, and that learner's pending review lifecycle. Assignment-management implementation remains blocked on explicit contracts and authorization rules. See the [Phase 3A implementation report](docs/mvp1-integration/phase3a-parent-dashboard.md).
 
 ## Repository layout
 
@@ -60,6 +60,8 @@ The default configuration uses mock AI. Set a real `OPENAI_API_KEY` and explicit
 
 After a parent configures a learner PIN and completes the handoff, `/learner/practice` generates learner-scoped work. Drafts stay in memory until the learner confirms final submission, after which they are server-locked. The learner signs out before the parent independently opens `/parent/assessments`, marks, reviews, and releases the result. A reauthenticated learner can then reopen the assessment from Recent Practice to view released feedback.
 
+Authenticated parents land on `/parent/dashboard`. The dashboard loads a single bounded composition endpoint, keeps sibling metrics separate, and links to learner management, assessment review, and detailed progress. It does not invent streaks, achievements, learning duration, or assignment data.
+
 Apply migrations to a backup-tested environment before using Phase 2B:
 
 ```bash
@@ -84,7 +86,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-This starts React on port 5173 and FastAPI on port 8000. The existing `./data` directory is bind-mounted at `/app/data`; Compose does not copy, migrate, reset, or delete the SQLite database. Do not run `docker compose down -v` when preserving development volumes.
+This starts React on port 5173 and FastAPI on port 8000. The existing `./data` directory is bind-mounted at `/app/data`. The API container runs `alembic upgrade head` before Uvicorn, so create and verify a backup first. Compose does not copy, reset, or delete the SQLite database. Do not run `docker compose down -v` when preserving development volumes.
 
 Start the optional Streamlit reference too:
 
@@ -138,6 +140,7 @@ python3 scripts/sqlite_backup.py \
 - [Phase 1C secure learner authentication](docs/mvp1-integration/phase1c-secure-learner-authentication.md)
 - [Phase 2A CBC practice integration](docs/mvp1-integration/phase2a-cbc-practice.md)
 - [Phase 2B answer submission, parent marking, and feedback](docs/mvp1-integration/phase2b-answer-submission-marking.md)
+- [Phase 3A parent dashboard](docs/mvp1-integration/phase3a-parent-dashboard.md)
 
 - [Phase 2C discovery and implementation documents](docs/mvp1-integration/phase2c/)
 
