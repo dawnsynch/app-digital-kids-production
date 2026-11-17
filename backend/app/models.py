@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
@@ -26,6 +26,7 @@ class Student(Base):
     )
     attempts: Mapped[list["AssessmentAttempt"]] = relationship(back_populates="student")
     learning_interactions: Mapped[list["LearningInteraction"]] = relationship(back_populates="student")
+    assignments: Mapped[list["Assignment"]] = relationship(back_populates="student")
 
 
 class User(Base):
@@ -52,6 +53,9 @@ class User(Base):
     student: Mapped[Student | None] = relationship(back_populates="learner_account", foreign_keys=[student_id])
     learning_interactions: Mapped[list["LearningInteraction"]] = relationship(back_populates="user", foreign_keys="LearningInteraction.user_id")
     learner_sessions: Mapped[list["LearnerSession"]] = relationship(back_populates="user")
+    owned_assignments: Mapped[list["Assignment"]] = relationship(
+        back_populates="parent", foreign_keys="Assignment.parent_id"
+    )
 
 
 class LearnerHandoff(Base):
@@ -120,6 +124,7 @@ class AssessmentAttempt(Base):
 
     student: Mapped[Student] = relationship(back_populates="attempts")
     audit_events: Mapped[list["AssessmentAuditEvent"]] = relationship(back_populates="assessment")
+    assignment: Mapped["Assignment | None"] = relationship(back_populates="assessment", uselist=False)
 
 
 class AssessmentAuditEvent(Base):
@@ -137,6 +142,76 @@ class AssessmentAuditEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     assessment: Mapped[AssessmentAttempt] = relationship(back_populates="audit_events")
+
+
+class Assignment(Base):
+    __tablename__ = "assignments"
+    __table_args__ = (
+        CheckConstraint("grade BETWEEN 5 AND 7", name="ck_assignments_grade"),
+        CheckConstraint("term BETWEEN 1 AND 3", name="ck_assignments_term"),
+        CheckConstraint("question_count BETWEEN 1 AND 10", name="ck_assignments_question_count"),
+        CheckConstraint("version >= 1", name="ck_assignments_version"),
+        CheckConstraint("difficulty IN ('Easy','Medium','Hard')", name="ck_assignments_difficulty"),
+        CheckConstraint(
+            "status IN ('draft','assigned','started','submitted','completed','cancelled')",
+            name="ck_assignments_status",
+        ),
+        Index("ix_assignments_parent_status_updated_id", "parent_id", "status", "updated_at", "id"),
+        Index("ix_assignments_parent_student_status_updated_id", "parent_id", "student_id", "status", "updated_at", "id"),
+        Index("ix_assignments_student_status_due_id", "student_id", "status", "due_at", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    parent_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), nullable=False)
+    assessment_id: Mapped[int | None] = mapped_column(ForeignKey("assessment_attempts.id"), unique=True, nullable=True)
+    request_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    grade: Mapped[int] = mapped_column(Integer, nullable=False)
+    term: Mapped[int] = mapped_column(Integer, nullable=False)
+    subject: Mapped[str] = mapped_column(String(120), nullable=False)
+    strand: Mapped[str] = mapped_column(String(200), nullable=False)
+    difficulty: Mapped[str] = mapped_column(String(20), nullable=False)
+    question_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft")
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    publish_request_id: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    start_request_id: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    cancel_request_id: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    parent: Mapped[User] = relationship(back_populates="owned_assignments", foreign_keys=[parent_id])
+    student: Mapped[Student] = relationship(back_populates="assignments")
+    assessment: Mapped[AssessmentAttempt | None] = relationship(back_populates="assignment")
+    audit_events: Mapped[list["AssignmentAuditEvent"]] = relationship(back_populates="assignment")
+
+
+class AssignmentAuditEvent(Base):
+    __tablename__ = "assignment_audit_events"
+    __table_args__ = (Index("ix_assignment_audit_assignment_id_id", "assignment_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    assignment_id: Mapped[int] = mapped_column(ForeignKey("assignments.id"), nullable=False)
+    actor_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    actor_role: Mapped[str] = mapped_column(String(20), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(48), nullable=False, index=True)
+    previous_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    new_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    metadata_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    assignment: Mapped[Assignment] = relationship(back_populates="audit_events")
 
 
 class LearningInteraction(Base):

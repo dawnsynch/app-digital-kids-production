@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..access import ensure_assessment_access
 from ..config import get_settings
 from ..database import get_db
-from ..models import AssessmentAttempt, AssessmentAuditEvent, Student, User
+from ..models import Assignment, AssessmentAttempt, AssessmentAuditEvent, Student, User
 from ..schemas import (
     AssessmentActionRequest,
     AssessmentStatusResponse,
@@ -23,6 +23,7 @@ from ..schemas import (
 )
 from ..security import require_learner, require_parent
 from ..services.openai_service import mark_revision_answers
+from ..services.assignments import as_utc, assignment_audit
 
 router = APIRouter(prefix="/revision", tags=["assessment workflow"])
 settings = get_settings()
@@ -186,6 +187,12 @@ def submit_learner_assessment(
     if attempt.status != "ready":
         raise HTTPException(status_code=409, detail=f"Assessment cannot be submitted from status '{attempt.status}'")
 
+    assignment = db.scalar(select(Assignment).where(Assignment.assessment_id == attempt.id))
+    if assignment and assignment.status not in {"assigned", "started"}:
+        if assignment.status == "cancelled":
+            raise HTTPException(status_code=409, detail="This assignment was cancelled")
+        raise HTTPException(status_code=409, detail="Assignment cannot be submitted in its current state")
+
     now = _utc_now()
     try:
         changed = db.execute(
@@ -206,11 +213,45 @@ def submit_learner_assessment(
             if refreshed and normalized == _stored_answers(refreshed):
                 return _receipt(refreshed)
             raise HTTPException(status_code=409, detail="Assessment was already submitted")
+        if assignment:
+            assignment_change = db.execute(
+                update(Assignment)
+                .where(
+                    Assignment.id == assignment.id,
+                    Assignment.version == assignment.version,
+                    Assignment.status.in_(["assigned", "started"]),
+                )
+                .values(
+                    status="submitted",
+                    started_at=assignment.started_at or now,
+                    submitted_at=now,
+                    updated_at=now,
+                    version=Assignment.version + 1,
+                )
+                .execution_options(synchronize_session=False)
+            )
+            if assignment_change.rowcount != 1:
+                db.rollback()
+                raise HTTPException(status_code=409, detail="Assignment changed before submission completed")
         db.expire_all()
         attempt = db.get(AssessmentAttempt, assessment_id)
         assert attempt is not None
         unanswered = sum(1 for item in normalized if not item["answer"].strip())
         _audit(db, attempt, learner, "answers_submitted", "ready", "submitted", attempt.submission_version, {"unanswered_count": unanswered})
+        if assignment:
+            assignment = db.get(Assignment, assignment.id)
+            assert assignment is not None
+            due_at = as_utc(assignment.due_at)
+            assignment_audit(
+                db,
+                assignment,
+                learner,
+                "assignment_submitted",
+                "started" if assignment.started_at and assignment.started_at != assignment.submitted_at else "assigned",
+                "submitted",
+                request_id=payload.request_id,
+                metadata={"late_submission": bool(due_at and now > due_at)},
+            )
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -425,5 +466,23 @@ def release_parent_assessment(
     attempt.released_at = _utc_now()
     attempt.released_by_user_id = parent.id
     _audit(db, attempt, parent, "results_released", "marked", "released", attempt.marking_version)
+    assignment = db.scalar(select(Assignment).where(Assignment.assessment_id == attempt.id))
+    if assignment:
+        if assignment.status != "submitted":
+            raise HTTPException(status_code=409, detail="Linked assignment is not ready for completion")
+        assignment.status = "completed"
+        assignment.completed_at = attempt.released_at
+        assignment.updated_at = attempt.released_at
+        assignment.version += 1
+        assignment_audit(
+            db,
+            assignment,
+            parent,
+            "assignment_completed",
+            "submitted",
+            "completed",
+            request_id=_payload.request_id,
+            metadata={"assessment_id": attempt.id},
+        )
     db.commit()
     return {"assessment_id": attempt.id, "status": "released", "message": "Results released to the learner."}

@@ -51,6 +51,22 @@ Phase 2A established learner-safe generation. Phase 2B adds immutable submission
 
 The generic generate/detail routes remain parent-only because their internal model includes marking material. The legacy `POST /revision/submit` remains parent-only and can mark only the immutable submitted snapshot. The old `/revision/answers` learner-save behavior now returns `409` and directs clients to the idempotent final submission endpoint.
 
+## Parent assignment management (Phase 3B-1)
+
+These contracts are backend-only in Phase 3B-1. They have no React consumer yet. Every response containing child assignment data uses `Cache-Control: no-store`; unowned learner and assignment identifiers are concealed with `404`.
+
+| Endpoint | Request → response | Authorization | Status |
+|---|---|---|---|
+| `GET /parent/assignments/options?student_id={id}` | owned learner → server-authoritative CBC options and display timezone | Parent; current learner ownership required | **Implemented Phase 3B-1** |
+| `POST /parent/assignments` | `AssignmentCreateRequest` → draft `AssignmentDetail` | Parent; learner ownership, CBC validation, create idempotency | **Implemented Phase 3B-1** |
+| `GET /parent/assignments` | bounded filters/cursor → `AssignmentPage` | Parent; rows joined to current owned learners | **Implemented Phase 3B-1** |
+| `GET /parent/assignments/{assignment_id}` | path ID → `AssignmentDetail` and minimal linked assessment | Owning parent | **Implemented Phase 3B-1** |
+| `PATCH /parent/assignments/{assignment_id}` | expected version plus eligible fields → updated detail | Owning parent; lifecycle edit matrix and compare-and-set | **Implemented Phase 3B-1** |
+| `POST /parent/assignments/{assignment_id}/publish` | request ID + expected version → assigned detail | Owning parent; idempotent publish reservation and one linked attempt | **Implemented Phase 3B-1** |
+| `POST /parent/assignments/{assignment_id}/cancel` | request ID + expected version + optional reason → cancelled detail | Owning parent; only before submission | **Implemented Phase 3B-1** |
+
+Publishing reuses the hardened CBC Practice generation validator and does not expose a draft or incomplete assessment. Existing `GET /revision/learner/{assessment_id}` rejects linked cancelled assignments; existing learner submission atomically advances a linked assignment to `submitted`; existing parent release atomically advances it to `completed`. New learner assignment discovery/start endpoints and all React assignment surfaces are deferred to Phase 3B-2.
+
 | Method and endpoint | Request → response | Role / ownership | React surface | Status | Required changes | Test coverage |
 | --- | --- | --- | --- | --- | --- | --- |
 | `GET /revision/options` | none → untyped grades/terms/subjects/difficulty object | Any authenticated user | `/practice`, `/subjects` | Client + Preview | Add backend response schema and load setup options | Authentication exercised indirectly |

@@ -4,7 +4,7 @@ Consolidated Phase 1 repository containing the existing FastAPI MVP and the exis
 
 ## Status
 
-**Phase 3A recommendation: GO for functional parent-dashboard validation; CONDITIONAL GO for Phase 3B discovery and contract design only.** The authenticated parent landing page now shows owned learners, one learner's released-only analytics, and that learner's pending review lifecycle. Assignment-management implementation remains blocked on explicit contracts and authorization rules. See the [Phase 3A implementation report](docs/mvp1-integration/phase3a-parent-dashboard.md).
+**Phase 3B-1 backend foundation is implemented; React assignment management remains a separate Phase 3B-2 milestone.** Authenticated parents can create, list, retrieve, edit, publish, and cancel CBC assignments for owned learners. Published assignments reuse the existing assessment engine and link exactly one ready assessment attempt. See the [Phase 3B implementation report](docs/mvp1-integration/phase3b/12-backend-implementation-and-verification.md).
 
 ## Repository layout
 
@@ -62,13 +62,15 @@ After a parent configures a learner PIN and completes the handoff, `/learner/pra
 
 Authenticated parents land on `/parent/dashboard`. The dashboard loads a single bounded composition endpoint, keeps sibling metrics separate, and links to learner management, assessment review, and detailed progress. It does not invent streaks, achievements, learning duration, or assignment data.
 
-Apply migrations to a backup-tested environment before using Phase 2B:
+The Phase 3B-1 API adds parent assignment management under `/parent/assignments`. It does not add React assignment screens or new learner assignment list/start routes. Assignment publication generates a CBC Practice assessment; existing learner-safe assessment retrieval/submission and parent release synchronize the linked assignment lifecycle without copying questions, scores, or feedback into assignment records.
+
+Apply migrations to a backup-tested environment before using Phase 3B-1:
 
 ```bash
 alembic upgrade head
 ```
 
-This reaches revision `20261110_04`, which adds the measured released-assessment lookup index. Do not run it against the only copy of a SQLite database; follow the backup/restore procedure linked below.
+This reaches revision `20261113_05`, which creates the dedicated assignment and assignment-audit tables. Do not run it against the only copy of a SQLite database; follow the backup/restore procedure linked below.
 
 ### Legacy Streamlit reference
 
@@ -141,6 +143,7 @@ python3 scripts/sqlite_backup.py \
 - [Phase 2A CBC practice integration](docs/mvp1-integration/phase2a-cbc-practice.md)
 - [Phase 2B answer submission, parent marking, and feedback](docs/mvp1-integration/phase2b-answer-submission-marking.md)
 - [Phase 3A parent dashboard](docs/mvp1-integration/phase3a-parent-dashboard.md)
+- [Phase 3B discovery and backend implementation](docs/mvp1-integration/phase3b/)
 
 - [Phase 2C discovery and implementation documents](docs/mvp1-integration/phase2c/)
 

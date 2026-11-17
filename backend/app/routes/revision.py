@@ -20,68 +20,21 @@ from ..schemas import (
 )
 from ..security import get_current_user, require_learner, require_parent
 from ..services.openai_service import generate_revision_questions
+from ..services.cbc_curriculum import CBC_STRANDS, CBC_SUBJECTS, DIFFICULTIES, QUESTION_COUNTS, TERMS, options_for_grade, validate_cbc_configuration
+from ..services.practice_generation import generate_validated_questions
 from .assessment_workflow import mark_parent_assessment, record_assessment_created
 from ..schemas import AssessmentActionRequest
 
 router = APIRouter(prefix="/revision", tags=["revision"])
 settings = get_settings()
 
-CBC_SUBJECTS = {
-    5: [
-        "Mathematics",
-        "English",
-        "Kiswahili",
-        "Science and Technology",
-        "Social Studies",
-        "CRE",
-        "Agriculture and Nutrition",
-        "Creative Arts",
-    ],
-    6: [
-        "Mathematics",
-        "English",
-        "Kiswahili",
-        "Science and Technology",
-        "Social Studies",
-        "CRE",
-        "Agriculture and Nutrition",
-        "Creative Arts",
-    ],
-    7: [
-        "Mathematics",
-        "English",
-        "Kiswahili",
-        "Integrated Science",
-        "Social Studies",
-        "CRE",
-        "Agriculture and Nutrition",
-        "Pre-Technical Studies",
-        "Creative Arts and Sports",
-    ],
-}
-
-CBC_STRANDS = {
-    "Mathematics": ["Numbers", "Fractions", "Decimals", "Measurement", "Geometry", "Algebra"],
-    "English": ["Listening and Speaking", "Reading", "Grammar", "Writing"],
-    "Kiswahili": ["Kusikiliza na Kuzungumza", "Kusoma", "Sarufi", "Kuandika"],
-    "Science and Technology": ["Living Things", "Environment", "Matter", "Force and Energy", "Technology"],
-    "Integrated Science": ["Living Things", "Matter", "Force and Energy", "Environment"],
-    "Social Studies": ["People and Population", "Resources", "Governance", "Citizenship"],
-    "CRE": ["Creation", "Bible Stories", "Christian Values", "Prayer"],
-    "Agriculture and Nutrition": ["Crop Production", "Animal Production", "Nutrition", "Environment"],
-    "Creative Arts": ["Visual Arts", "Music", "Movement"],
-    "Pre-Technical Studies": ["Tools and Safety", "Materials", "Design", "Digital Technology"],
-    "Creative Arts and Sports": ["Visual Arts", "Music", "Physical Education", "Sports"],
-}
-
-
 @router.get("/options")
 def revision_options(current_user: User = Depends(get_current_user)):
     return {
         "grades": [5, 6, 7],
-        "terms": [1, 2, 3],
+        "terms": TERMS,
         "subjects": CBC_SUBJECTS,
-        "difficulty": ["Easy", "Medium", "Hard"],
+        "difficulty": DIFFICULTIES,
     }
 
 
@@ -154,13 +107,10 @@ def learner_practice_options(
     return {
         "learner_name": student.name,
         "grade": student.grade,
-        "terms": [1, 2, 3],
-        "subjects": [
-            {"name": subject, "strands": CBC_STRANDS.get(subject, ["General Revision"])}
-            for subject in CBC_SUBJECTS[student.grade]
-        ],
-        "difficulty": ["Easy", "Medium", "Hard"],
-        "question_counts": [5, 10],
+        "terms": TERMS,
+        "subjects": options_for_grade(student.grade),
+        "difficulty": DIFFICULTIES,
+        "question_counts": QUESTION_COUNTS,
     }
 
 
@@ -211,13 +161,15 @@ def generate_learner_practice(
             raise HTTPException(status_code=409, detail="This practice is already being prepared")
         return _learner_assessment_payload(existing)
 
-    if payload.question_count > settings.max_questions_per_request:
-        raise HTTPException(status_code=400, detail=f"Question count cannot exceed {settings.max_questions_per_request}")
-    if payload.subject not in CBC_SUBJECTS.get(student.grade, []):
-        raise HTTPException(status_code=400, detail="Subject is not supported for the learner's grade")
-    supported_strands = CBC_STRANDS.get(payload.subject, ["General Revision"])
-    if payload.strand not in supported_strands:
-        raise HTTPException(status_code=400, detail="Strand is not supported for this subject")
+    validate_cbc_configuration(
+        grade=student.grade,
+        term=payload.term,
+        subject=payload.subject,
+        strand=payload.strand,
+        difficulty=payload.difficulty,
+        question_count=payload.question_count,
+        max_questions=settings.max_questions_per_request,
+    )
 
     cutoff = datetime.now(timezone.utc) - timedelta(hours=1)
     recent_count = db.scalar(
@@ -252,23 +204,15 @@ def generate_learner_practice(
         raise HTTPException(status_code=409, detail="This practice is already being prepared") from None
 
     try:
-        questions_payload = generate_revision_questions(
+        questions = generate_validated_questions(
             grade=student.grade,
             term=payload.term,
             subject=payload.subject,
-            topic=payload.strand,
+            strand=payload.strand,
             difficulty=payload.difficulty,
             count=payload.question_count,
+            generator=generate_revision_questions,
         )
-        questions = questions_payload["questions"]
-        if not isinstance(questions, list) or len(questions) != payload.question_count:
-            raise ValueError("invalid question count")
-        # Validate the complete internal model before persisting; learner serialization strips privileged fields.
-        for item in questions:
-            if not isinstance(item, dict) or not all(
-                key in item for key in ("id", "question", "expected_answer", "marking_guide", "marks", "skill_tested")
-            ):
-                raise ValueError("invalid question structure")
     except Exception:
         # Provider/network diagnostics stay server-side; learners receive stable safe copy.
         db.delete(attempt)

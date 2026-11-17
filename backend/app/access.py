@@ -1,7 +1,9 @@
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from .models import AssessmentAttempt, LearningInteraction, Student, User
+from sqlalchemy import select
+
+from .models import Assignment, AssessmentAttempt, LearningInteraction, Student, User
 from .security import LEARNER_ROLE, PARENT_ROLE
 
 
@@ -22,6 +24,14 @@ def ensure_assessment_access(db: Session, current_user: User, assessment_id: int
     attempt = db.get(AssessmentAttempt, assessment_id)
     if not attempt:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assessment not found")
+    assignment = db.scalar(select(Assignment).where(Assignment.assessment_id == assessment_id))
+    if assignment and current_user.role == LEARNER_ROLE:
+        if current_user.student_id != assignment.student_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assessment not found")
+        if assignment.status == "cancelled":
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This assignment was cancelled")
+        if assignment.status == "draft":
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Assessment is unavailable")
     ensure_student_access(db, current_user, attempt.student_id)
     return attempt
 

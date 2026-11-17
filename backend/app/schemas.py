@@ -1,4 +1,6 @@
 from datetime import datetime
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
@@ -182,6 +184,152 @@ class LearnerPracticeOptions(BaseModel):
     subjects: list[LearnerPracticeSubject]
     difficulty: list[str]
     question_counts: list[int]
+
+
+class AssignmentSubjectOption(BaseModel):
+    name: str
+    strands: list[str]
+
+
+class AssignmentOptions(BaseModel):
+    learner_id: int
+    learner_name: str
+    grade: int
+    terms: list[int]
+    subjects: list[AssignmentSubjectOption]
+    difficulties: list[str]
+    question_counts: list[int]
+    display_timezone: str
+
+
+class _AssignmentTextMixin(BaseModel):
+    @field_validator("title", "instructions", check_fields=False)
+    @classmethod
+    def normalize_plain_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if "<" in normalized or ">" in normalized:
+            raise ValueError("HTML markup is not allowed")
+        return normalized or None
+
+
+class AssignmentCreateRequest(_AssignmentTextMixin):
+    request_id: str = Field(..., min_length=16, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    student_id: int
+    term: int = Field(..., ge=1, le=3)
+    subject: str = Field(..., min_length=2, max_length=120)
+    strand: str = Field(..., min_length=2, max_length=200)
+    difficulty: str = Field(..., pattern="^(Easy|Medium|Hard)$")
+    question_count: int = Field(..., ge=1, le=10)
+    title: str | None = Field(default=None, max_length=160)
+    instructions: str | None = Field(default=None, max_length=2000)
+    due_local: str | None = Field(default=None, max_length=40)
+    due_timezone: str | None = Field(default=None, max_length=64)
+
+    model_config = {"extra": "forbid"}
+
+    @model_validator(mode="after")
+    def validate_due_pair(self):
+        if bool(self.due_local) != bool(self.due_timezone):
+            raise ValueError("due_local and due_timezone must be supplied together")
+        return self
+
+
+class AssignmentUpdateRequest(_AssignmentTextMixin):
+    expected_version: int = Field(..., ge=1)
+    student_id: int | None = None
+    term: int | None = Field(default=None, ge=1, le=3)
+    subject: str | None = Field(default=None, min_length=2, max_length=120)
+    strand: str | None = Field(default=None, min_length=2, max_length=200)
+    difficulty: str | None = Field(default=None, pattern="^(Easy|Medium|Hard)$")
+    question_count: int | None = Field(default=None, ge=1, le=10)
+    title: str | None = Field(default=None, max_length=160)
+    instructions: str | None = Field(default=None, max_length=2000)
+    due_local: str | None = Field(default=None, max_length=40)
+    due_timezone: str | None = Field(default=None, max_length=64)
+    clear_due_date: bool = False
+
+    model_config = {"extra": "forbid"}
+
+    @model_validator(mode="after")
+    def validate_patch(self):
+        changes = self.model_fields_set - {"expected_version"}
+        if not changes or changes == {"clear_due_date"} and not self.clear_due_date:
+            raise ValueError("At least one assignment field is required")
+        if bool(self.due_local) != bool(self.due_timezone):
+            raise ValueError("due_local and due_timezone must be supplied together")
+        if self.clear_due_date and self.due_local:
+            raise ValueError("clear_due_date cannot be combined with a new due date")
+        return self
+
+
+class AssignmentActionRequest(BaseModel):
+    request_id: str = Field(..., min_length=16, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    expected_version: int = Field(..., ge=1)
+
+    model_config = {"extra": "forbid"}
+
+
+class AssignmentCancelRequest(AssignmentActionRequest):
+    reason: str | None = Field(default=None, max_length=240)
+
+    @field_validator("reason")
+    @classmethod
+    def normalize_reason(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if "<" in normalized or ">" in normalized:
+            raise ValueError("HTML markup is not allowed")
+        return normalized or None
+
+
+AssignmentStatus = Literal["draft", "assigned", "started", "submitted", "completed", "cancelled"]
+
+
+class AssignmentSummary(BaseModel):
+    id: int
+    student_id: int
+    learner_name: str
+    title: str
+    grade: int
+    term: int
+    subject: str
+    strand: str
+    difficulty: str
+    question_count: int
+    status: AssignmentStatus
+    due_at: datetime | None = None
+    is_overdue: bool
+    is_late_submission: bool
+    assessment_id: int | None = None
+    assessment_status: str | None = None
+    version: int
+    published_at: datetime | None = None
+    started_at: datetime | None = None
+    submitted_at: datetime | None = None
+    completed_at: datetime | None = None
+    cancelled_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class LinkedAssessmentSummary(BaseModel):
+    assessment_id: int
+    status: str
+    review_path: str | None = None
+
+
+class AssignmentDetail(AssignmentSummary):
+    instructions: str | None = None
+    allowed_actions: list[str]
+    linked_assessment: LinkedAssessmentSummary | None = None
+
+
+class AssignmentPage(BaseModel):
+    items: list[AssignmentSummary]
+    next_cursor: str | None = None
 
 
 class LearnerPracticeGenerateRequest(BaseModel):

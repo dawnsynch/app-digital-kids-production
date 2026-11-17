@@ -1,12 +1,28 @@
 import { defineConfig, devices } from '@playwright/test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const e2eDirectory = mkdtempSync(join(tmpdir(), 'digital-kids-playwright-'))
-const databaseUrl = `sqlite:///${join(e2eDirectory, 'e2e.db')}`
+const databasePath = join(e2eDirectory, 'e2e.db')
+const databaseUrl = `sqlite:///${databasePath}`
 const python = process.env.PYTHON_EXECUTABLE || 'python3'
-const apiPort = 8010
+const apiPort = Number(process.env.PLAYWRIGHT_API_PORT || 8010)
+const webPort = Number(process.env.PLAYWRIGHT_WEB_PORT || 5174)
+
+for (const [name, port] of [['PLAYWRIGHT_API_PORT', apiPort], ['PLAYWRIGHT_WEB_PORT', webPort]] as const) {
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    throw new Error(`${name} must be an integer between 1024 and 65535`)
+  }
+}
+if (apiPort === webPort) {
+  throw new Error('Playwright API and web ports must be different')
+}
+const activeDatabaseDirectory = resolve(fileURLToPath(new URL('../data/', import.meta.url)))
+if (resolve(databasePath).startsWith(`${activeDatabaseDirectory}/`)) {
+  throw new Error('Playwright must not use the active application database')
+}
 
 export default defineConfig({
   testDir: './tests',
@@ -16,7 +32,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: `http://127.0.0.1:${webPort}`,
     trace: 'on-first-retry',
   },
   projects: [
@@ -43,9 +59,9 @@ export default defineConfig({
       },
     },
     {
-      command: 'npm run dev',
-      url: 'http://localhost:5173/parent/sign-in',
-      reuseExistingServer: !process.env.CI,
+      command: `npm run dev -- --host 127.0.0.1 --port ${webPort} --strictPort`,
+      url: `http://127.0.0.1:${webPort}/parent/sign-in`,
+      reuseExistingServer: false,
       timeout: 120000,
       env: { VITE_API_PROXY_TARGET: `http://127.0.0.1:${apiPort}` },
     },
