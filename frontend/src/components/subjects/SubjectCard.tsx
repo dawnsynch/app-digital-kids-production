@@ -28,7 +28,7 @@ export default function SubjectCard({ subject }: Props) {
 
   const startPractice = () => {
     notify(`Opening ${name} practice…`, 'success')
-    navigate(`${prefix}/practice?subject=${encodeURIComponent(name)}`)
+    navigate(`${prefix}/practice?subjectId=${encodeURIComponent(subject.id)}`)
   }
 
   return (

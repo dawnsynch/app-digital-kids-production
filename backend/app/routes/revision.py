@@ -1,7 +1,7 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from ..access import ensure_assessment_access, ensure_student_access
@@ -21,7 +21,14 @@ from ..schemas import (
 from ..security import get_current_user, require_learner, require_parent
 from ..services.openai_service import generate_revision_questions
 from ..services.cbc_curriculum import CBC_STRANDS, CBC_SUBJECTS, DIFFICULTIES, QUESTION_COUNTS, TERMS, options_for_grade, validate_cbc_configuration
-from ..services.practice_generation import generate_validated_questions
+from ..services.practice_generation import (
+    CURRICULUM_CATALOG_VERSION,
+    QUESTION_SCHEMA_VERSION,
+    QuestionGenerationError,
+    enforce_generation_quota,
+    generate_validated_questions,
+    generation_parts,
+)
 from .assessment_workflow import mark_parent_assessment, record_assessment_created
 from ..schemas import AssessmentActionRequest
 
@@ -44,21 +51,31 @@ def generate_revision(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_parent),
 ):
-    if payload.question_count > settings.max_questions_per_request:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Question count cannot exceed {settings.max_questions_per_request}",
-        )
     student = ensure_student_access(db, current_user, payload.student_id)
-    questions_payload = generate_revision_questions(
-        grade=student.grade,
-        term=payload.term,
-        subject=payload.subject,
-        topic=payload.topic,
-        difficulty=payload.difficulty,
-        count=payload.question_count,
-    )
-    questions = questions_payload["questions"]
+    try:
+        enforce_generation_quota(db, student.id, settings)
+        generated = generate_validated_questions(
+            grade=student.grade,
+            term=payload.term,
+            subject=payload.subject,
+            strand=payload.topic,
+            difficulty=payload.difficulty,
+            count=payload.question_count,
+            generator=generate_revision_questions,
+            settings_override=settings,
+            # Keep the legacy Streamlit/API count contract while applying the
+            # same subject, strand and output-quality validation pipeline.
+            allowed_question_counts=list(range(1, settings.max_questions_per_request + 1)),
+        )
+        questions, metadata = generation_parts(generated)
+    except HTTPException:
+        raise
+    except QuestionGenerationError as exc:
+        if exc.category == "quota_exceeded":
+            raise HTTPException(status_code=429, detail="Practice generation limit reached. Please try again later.") from None
+        raise HTTPException(status_code=503, detail="Questions could not be generated safely. Please try again.") from None
+    except Exception:
+        raise HTTPException(status_code=503, detail="Questions could not be generated safely. Please try again.") from None
 
     attempt = AssessmentAttempt(
         student_id=student.id,
@@ -69,6 +86,11 @@ def generate_revision(
         difficulty=payload.difficulty,
         question_count=payload.question_count,
         questions_json=json.dumps(questions, ensure_ascii=False),
+        question_schema_version=QUESTION_SCHEMA_VERSION,
+        curriculum_catalog_version=CURRICULUM_CATALOG_VERSION,
+        generation_metadata_json=json.dumps(metadata),
+        quality_status="accepted",
+        generated_at=datetime.now(timezone.utc),
     )
     db.add(attempt)
     db.commit()
@@ -171,15 +193,10 @@ def generate_learner_practice(
         max_questions=settings.max_questions_per_request,
     )
 
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=1)
-    recent_count = db.scalar(
-        select(func.count(AssessmentAttempt.id)).where(
-            AssessmentAttempt.student_id == student.id,
-            AssessmentAttempt.created_at >= cutoff,
-        )
-    ) or 0
-    if recent_count >= settings.max_ai_requests_per_learner_per_hour:
-        raise HTTPException(status_code=429, detail="Practice generation limit reached. Please try again later.")
+    try:
+        enforce_generation_quota(db, student.id, settings)
+    except QuestionGenerationError:
+        raise HTTPException(status_code=429, detail="Practice generation limit reached. Please try again later.") from None
 
     attempt = AssessmentAttempt(
         student_id=student.id,
@@ -204,7 +221,7 @@ def generate_learner_practice(
         raise HTTPException(status_code=409, detail="This practice is already being prepared") from None
 
     try:
-        questions = generate_validated_questions(
+        generated = generate_validated_questions(
             grade=student.grade,
             term=payload.term,
             subject=payload.subject,
@@ -212,7 +229,9 @@ def generate_learner_practice(
             difficulty=payload.difficulty,
             count=payload.question_count,
             generator=generate_revision_questions,
+            settings_override=settings,
         )
+        questions, metadata = generation_parts(generated)
     except Exception:
         # Provider/network diagnostics stay server-side; learners receive stable safe copy.
         db.delete(attempt)
@@ -220,6 +239,11 @@ def generate_learner_practice(
         raise HTTPException(status_code=503, detail="Questions could not be generated safely. Please try again.") from None
 
     attempt.questions_json = json.dumps(questions, ensure_ascii=False)
+    attempt.question_schema_version = QUESTION_SCHEMA_VERSION
+    attempt.curriculum_catalog_version = CURRICULUM_CATALOG_VERSION
+    attempt.generation_metadata_json = json.dumps(metadata)
+    attempt.quality_status = "accepted"
+    attempt.generated_at = datetime.now(timezone.utc)
     attempt.status = "ready"
     db.add(attempt)
     record_assessment_created(db, attempt, current_user)

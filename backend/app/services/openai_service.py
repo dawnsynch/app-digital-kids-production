@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any
 from openai import OpenAI
 from ..config import get_settings
@@ -14,6 +15,12 @@ from .fallback_service import (
 from .safety_service import validate_child_safe_text
 
 settings = get_settings()
+
+
+@dataclass(frozen=True)
+class ProviderQuestionGeneration:
+    payload: dict[str, Any]
+    metadata: dict[str, Any]
 
 
 def _client() -> OpenAI | None:
@@ -174,7 +181,7 @@ HOBBY_ACTIVITY_SCHEMA = {
 }
 
 
-def _responses_json(system_prompt: str, user_prompt: str, schema_name: str, schema: dict[str, Any]) -> dict[str, Any]:
+def _responses_json_with_response(system_prompt: str, user_prompt: str, schema_name: str, schema: dict[str, Any]):
     client = _client()
     if client is None:
         raise RuntimeError("OpenAI client is not configured. Set OPENAI_API_KEY or enable MOCK_AI_MODE.")
@@ -194,14 +201,25 @@ def _responses_json(system_prompt: str, user_prompt: str, schema_name: str, sche
             }
         },
     )
-    return _safe_json_loads(response.output_text)
+    raw = response.output_text
+    if len(raw.encode("utf-8")) > settings.max_generation_response_bytes:
+        raise ValueError("AI response exceeded the configured size limit")
+    return _safe_json_loads(raw), response
 
 
-def generate_revision_questions(grade: int, term: int, subject: str, topic: str, difficulty: str, count: int) -> dict:
+def _responses_json(system_prompt: str, user_prompt: str, schema_name: str, schema: dict[str, Any]) -> dict[str, Any]:
+    payload, _ = _responses_json_with_response(system_prompt, user_prompt, schema_name, schema)
+    return payload
+
+
+def generate_revision_questions(grade: int, term: int, subject: str, topic: str, difficulty: str, count: int) -> ProviderQuestionGeneration:
     validate_child_safe_text(f"{subject} {topic}")
     client = _client()
     if client is None:
-        return mock_revision_questions(grade, term, subject, topic, difficulty, count)
+        return ProviderQuestionGeneration(
+            mock_revision_questions(grade, term, subject, topic, difficulty, count),
+            {"provider": "mock", "model": "deterministic-mock", "prompt_version": "phase4a1-revision-v1"},
+        )
 
     system_prompt = (
         "You are a careful CBC Kenya revision assistant for upper primary learners. "
@@ -225,7 +243,18 @@ Rules:
 - Include an expected answer and marking guide for the parent/teacher.
 - Number question ids from 1 to {count}.
 """
-    return _responses_json(system_prompt, user_prompt, "revision_questions", REVISION_SCHEMA)
+    payload, response = _responses_json_with_response(system_prompt, user_prompt, "revision_questions", REVISION_SCHEMA)
+    usage = getattr(response, "usage", None)
+    metadata: dict[str, Any] = {
+        "provider": "openai",
+        "model": settings.openai_model,
+        "prompt_version": "phase4a1-revision-v1",
+    }
+    input_tokens = getattr(usage, "input_tokens", None)
+    output_tokens = getattr(usage, "output_tokens", None)
+    if isinstance(input_tokens, int) and isinstance(output_tokens, int):
+        metadata["usage"] = {"input_tokens": input_tokens, "output_tokens": output_tokens}
+    return ProviderQuestionGeneration(payload, metadata)
 
 
 def mark_revision_answers(questions: list[dict], answers: list[dict]) -> dict:

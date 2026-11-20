@@ -1,9 +1,8 @@
 import hashlib
 import json
-from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -31,7 +30,14 @@ from ..services.assignments import (
     utc_now,
 )
 from ..services.cbc_curriculum import DIFFICULTIES, QUESTION_COUNTS, TERMS, options_for_grade, validate_cbc_configuration
-from ..services.practice_generation import generate_validated_questions
+from ..services.practice_generation import (
+    CURRICULUM_CATALOG_VERSION,
+    QUESTION_SCHEMA_VERSION,
+    QuestionGenerationError,
+    enforce_generation_quota,
+    generate_validated_questions,
+    generation_parts,
+)
 from .assessment_workflow import record_assessment_created
 
 
@@ -373,14 +379,9 @@ def publish_assignment(
         raise HTTPException(status_code=409, detail="Publication request ID was already used")
     _validate_configuration(assignment)
 
-    cutoff = utc_now() - timedelta(hours=1)
-    recent_count = db.scalar(
-        select(func.count(AssessmentAttempt.id)).where(
-            AssessmentAttempt.student_id == assignment.student_id,
-            AssessmentAttempt.created_at >= cutoff,
-        )
-    ) or 0
-    if recent_count >= settings.max_ai_requests_per_learner_per_hour:
+    try:
+        enforce_generation_quota(db, assignment.student_id, settings)
+    except QuestionGenerationError:
         raise HTTPException(status_code=429, detail="Practice generation limit reached. Please try again later.")
 
     reserved_at = utc_now()
@@ -409,15 +410,17 @@ def publish_assignment(
         raise HTTPException(status_code=409, detail="Publication request ID was already used") from None
 
     try:
-        questions = generate_validated_questions(
+        generated = generate_validated_questions(
             grade=assignment.grade,
             term=assignment.term,
             subject=assignment.subject,
             strand=assignment.strand,
             difficulty=assignment.difficulty,
             count=assignment.question_count,
+            settings_override=settings,
         )
-    except Exception:
+        questions, metadata = generation_parts(generated)
+    except Exception as exc:
         db.rollback()
         assignment = db.get(Assignment, assignment_id)
         if assignment and assignment.status == "draft" and assignment.publish_request_id == payload.request_id:
@@ -430,7 +433,7 @@ def publish_assignment(
                 "draft",
                 "draft",
                 request_id=payload.request_id,
-                metadata={"failure_category": "generation_unavailable"},
+                metadata={"failure_category": getattr(exc, "category", "generation_unavailable")},
             )
             db.commit()
         raise HTTPException(status_code=503, detail="Questions could not be generated safely. Please try again.") from None
@@ -449,6 +452,11 @@ def publish_assignment(
         difficulty=assignment.difficulty,
         question_count=assignment.question_count,
         questions_json=json.dumps(questions, ensure_ascii=False),
+        question_schema_version=QUESTION_SCHEMA_VERSION,
+        curriculum_catalog_version=CURRICULUM_CATALOG_VERSION,
+        generation_metadata_json=json.dumps(metadata),
+        quality_status="accepted",
+        generated_at=utc_now(),
         request_id=attempt_request_id,
         status="ready",
     )

@@ -27,7 +27,8 @@ TERMS = [1, 2, 3]
 
 
 def validate_cbc_configuration(
-    *, grade: int, term: int, subject: str, strand: str, difficulty: str, question_count: int, max_questions: int
+    *, grade: int, term: int, subject: str, strand: str, difficulty: str, question_count: int, max_questions: int,
+    allowed_question_counts: list[int] | None = None,
 ) -> None:
     if grade not in CBC_SUBJECTS:
         raise HTTPException(status_code=400, detail="Learner grade is not supported")
@@ -39,8 +40,9 @@ def validate_cbc_configuration(
         raise HTTPException(status_code=400, detail="Strand is not supported for this subject")
     if difficulty not in DIFFICULTIES:
         raise HTTPException(status_code=400, detail="Difficulty is not supported")
-    if question_count not in QUESTION_COUNTS or question_count > max_questions:
-        raise HTTPException(status_code=400, detail=f"Question count must be one of {QUESTION_COUNTS} and not exceed {max_questions}")
+    supported_counts = allowed_question_counts or QUESTION_COUNTS
+    if question_count not in supported_counts or question_count > max_questions:
+        raise HTTPException(status_code=400, detail=f"Question count must be one of {supported_counts} and not exceed {max_questions}")
 
 
 def options_for_grade(grade: int) -> list[dict]:

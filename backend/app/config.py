@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from decimal import Decimal
 
 
 class Settings(BaseSettings):
@@ -33,10 +34,19 @@ class Settings(BaseSettings):
     max_questions_per_request: int = 10
     max_answer_length: int = 2000
     max_ai_requests_per_learner_per_hour: int = 50
+    max_ai_requests_per_learner_per_day: int = 100
     max_marking_requests_per_parent_per_hour: int = 50
     assignment_publish_reservation_timeout_seconds: int = 300
     openai_timeout_seconds: int = 60
     openai_retry_count: int = 2
+    generation_quality_retry_count: int = 1
+    max_generation_response_bytes: int = 65536
+    max_generated_question_length: int = 1000
+    max_generated_answer_key_length: int = 2000
+    max_generated_marking_guide_length: int = 2000
+    max_generated_skill_length: int = 240
+    openai_input_cost_per_million_usd: Decimal | None = None
+    openai_output_cost_per_million_usd: Decimal | None = None
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

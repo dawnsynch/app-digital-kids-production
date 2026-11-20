@@ -7,7 +7,7 @@ def mock_revision_questions(grade: int, term: int, subject: str, topic: str, dif
         questions.append(
             {
                 "id": i,
-                "question": f"Grade {grade} {subject}: Explain one key idea about {topic}. Give one example.",
+                "question": f"Grade {grade} {subject} question {i}: Explain key idea {i} about {topic} and give one example.",
                 "expected_answer": f"The learner should explain a correct idea about {topic} and give a simple example.",
                 "marking_guide": "Award 1 mark for a correct explanation and 1 mark for a relevant example.",
                 "marks": 2,

@@ -80,6 +80,14 @@ def test_learner_options_generation_idempotency_and_safe_retrieval(client: TestC
     assert client.post("/revision/submit", json={"assessment_id": first.json()["assessment_id"], "answers": answers}, headers=_headers(parent["access_token"])).status_code == 200
     with SessionLocal() as db:
         assert db.scalar(select(func.count(AssessmentAttempt.id))) == 1
+        stored = db.scalar(select(AssessmentAttempt))
+        assert stored is not None
+        assert stored.question_schema_version == "phase4a1-text-v1"
+        assert stored.curriculum_catalog_version == "cbc-mvp1-v1"
+        assert stored.quality_status == "accepted"
+        metadata = stored.generation_metadata_json or ""
+        assert '"outcome": "accepted"' in metadata
+        assert "expected_answer" not in metadata
 
 
 def test_practice_validation_ownership_and_revoked_session(client: TestClient):
