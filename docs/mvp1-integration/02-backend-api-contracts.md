@@ -67,6 +67,18 @@ These accepted Phase 3B-1 contracts are consumed by the Phase 3B-2 parent React 
 
 Publishing reuses the hardened CBC Practice generation validator and does not expose a draft or incomplete assessment. Existing `GET /revision/learner/{assessment_id}` rejects linked cancelled assignments; existing learner submission atomically advances a linked assignment to `submitted`; existing parent release atomically advances it to `completed`.
 
+## Learner assignment execution (Phase 3C-1 backend)
+
+These endpoints require a valid, active, unrevoked learner JWT/session. Learner identity is derived only from the token and no `student_id` or `parent_id` override is accepted. Authenticated child-data responses use `Cache-Control: no-store`.
+
+| Endpoint | Request → response | Authorization and lifecycle | Status |
+|---|---|---|---|
+| `GET /learner/assignments` | optional status/subject/due/cursor/limit → `LearnerAssignmentPage` | Token-linked learner only; published history, deterministic bounded cursor page; drafts and cancelled drafts excluded | **Implemented Phase 3C-1; React deferred to 3C-2** |
+| `GET /learner/assignments/{assignment_id}` | path ID → `LearnerAssignmentDetail` | Token-linked learner only; sibling/other learner/draft concealed with `404`; parent/audit/answer-key/result fields omitted | **Implemented Phase 3C-1; React deferred to 3C-2** |
+| `POST /learner/assignments/{assignment_id}/start` | stable request ID → `LearnerAssignmentStartResponse` | Atomic `assigned → started`; repeated/concurrent requests reuse one ready assessment; overdue work remains startable | **Implemented Phase 3C-1; React deferred to 3C-2** |
+
+The start response returns the existing `assessment_id` and informational `/learner/practice/{assessment_id}` path. It never generates questions, creates another attempt, resets answers, or persists unsent browser drafts. Published cancellations remain visible as read-only learner history but omit assessment navigation; cancelled drafts are never learner-visible. Existing assessment submission, parent marking/review/release, released feedback, and released-only analytics remain authoritative.
+
 | Method and endpoint | Request → response | Role / ownership | React surface | Status | Required changes | Test coverage |
 | --- | --- | --- | --- | --- | --- | --- |
 | `GET /revision/options` | none → untyped grades/terms/subjects/difficulty object | Any authenticated user | `/practice`, `/subjects` | Client + Preview | Add backend response schema and load setup options | Authentication exercised indirectly |

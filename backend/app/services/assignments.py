@@ -7,10 +7,11 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Assignment, AssignmentAuditEvent, Student, User
-
+from ..models import AssessmentAttempt, Assignment, AssignmentAuditEvent, Student, User
 
 ACTIVE_OVERDUE_STATES = {"assigned", "started"}
+LEARNER_VISIBLE_STATES = {"assigned", "started", "submitted", "completed", "cancelled"}
+SUBMITTED_ASSESSMENT_STATES = {"submitted", "marking", "marking_failed", "needs_review", "marked"}
 
 
 def utc_now() -> datetime:
@@ -150,6 +151,86 @@ def assignment_payload(assignment: Assignment, student: Student, *, detail: bool
                     if assessment
                     else None
                 ),
+            }
+        )
+    return payload
+
+
+def learner_assignment_is_visible(assignment: Assignment) -> bool:
+    return assignment.status in LEARNER_VISIBLE_STATES and assignment.published_at is not None
+
+
+def validate_assignment_assessment(assignment: Assignment) -> AssessmentAttempt:
+    assessment = assignment.assessment
+    if not assessment:
+        raise HTTPException(status_code=503, detail="Assignment content is temporarily unavailable")
+    if any(
+        (
+            assessment.student_id != assignment.student_id,
+            assessment.grade != assignment.grade,
+            assessment.term != assignment.term,
+            assessment.subject != assignment.subject,
+            assessment.topic != assignment.strand,
+            assessment.difficulty != assignment.difficulty,
+            assessment.question_count != assignment.question_count,
+        )
+    ):
+        raise HTTPException(status_code=503, detail="Assignment content is temporarily unavailable")
+    if assignment.status in {"assigned", "started", "cancelled"} and assessment.status != "ready":
+        raise HTTPException(status_code=503, detail="Assignment content is temporarily unavailable")
+    if assignment.status == "submitted" and assessment.status not in SUBMITTED_ASSESSMENT_STATES:
+        raise HTTPException(status_code=503, detail="Assignment content is temporarily unavailable")
+    if assignment.status == "completed" and (
+        assessment.status != "released" or not assessment.released_at or not assessment.result_json
+    ):
+        raise HTTPException(status_code=503, detail="Assignment content is temporarily unavailable")
+    return assessment
+
+
+def learner_assignment_payload(assignment: Assignment, *, detail: bool) -> dict:
+    if not learner_assignment_is_visible(assignment):
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    assessment = validate_assignment_assessment(assignment)
+    now = utc_now()
+    due_at = as_utc(assignment.due_at)
+    submitted_at = as_utc(assignment.submitted_at)
+    feedback_available = assignment.status == "completed" and assessment.status == "released"
+    next_action = {
+        "assigned": "start",
+        "started": "continue",
+        "submitted": "view_submission",
+        "completed": "view_feedback",
+    }.get(assignment.status)
+    payload = {
+        "id": assignment.id,
+        "title": assignment.title,
+        "grade": assignment.grade,
+        "term": assignment.term,
+        "subject": assignment.subject,
+        "strand": assignment.strand,
+        "difficulty": assignment.difficulty,
+        "question_count": assignment.question_count,
+        "status": assignment.status,
+        "due_at": due_at,
+        "is_overdue": bool(due_at and now > due_at and assignment.status in ACTIVE_OVERDUE_STATES),
+        "is_late_submission": bool(due_at and submitted_at and submitted_at > due_at),
+        "has_started": bool(assignment.started_at or assignment.status in {"started", "submitted", "completed"}),
+        "has_submitted": assignment.status in {"submitted", "completed"},
+        "feedback_available": feedback_available,
+        "assessment_id": None if assignment.status == "cancelled" else assessment.id,
+        "assessment_status": assessment.status,
+        "next_action": next_action,
+        "published_at": as_utc(assignment.published_at),
+        "started_at": as_utc(assignment.started_at),
+        "submitted_at": submitted_at,
+        "completed_at": as_utc(assignment.completed_at),
+        "updated_at": as_utc(assignment.updated_at),
+    }
+    if detail:
+        payload.update(
+            {
+                "instructions": assignment.instructions,
+                "allowed_actions": [next_action] if next_action else [],
             }
         )
     return payload

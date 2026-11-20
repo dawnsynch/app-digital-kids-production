@@ -1,10 +1,10 @@
 from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from sqlalchemy import select
-
-from .models import Assignment, AssessmentAttempt, LearningInteraction, Student, User
+from .models import AssessmentAttempt, Assignment, LearningInteraction, Student, User
 from .security import LEARNER_ROLE, PARENT_ROLE
+from .services.assignments import validate_assignment_assessment
 
 
 def ensure_student_access(db: Session, current_user: User, student_id: int) -> Student:
@@ -32,6 +32,7 @@ def ensure_assessment_access(db: Session, current_user: User, assessment_id: int
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This assignment was cancelled")
         if assignment.status == "draft":
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Assessment is unavailable")
+        validate_assignment_assessment(assignment)
     ensure_student_access(db, current_user, attempt.student_id)
     return attempt
 

@@ -4,7 +4,7 @@ Consolidated Phase 1 repository containing the existing FastAPI MVP and the exis
 
 ## Status
 
-**Phase 3B-2 parent assignment management is implemented on the accepted Phase 3B-1 backend foundation.** Authenticated parents can create, list, retrieve, edit, publish, and cancel CBC assignments for owned learners through the React application. Learner assignment execution remains a separate Phase 3C milestone. See the [Phase 3B-2 implementation report](docs/mvp1-integration/phase3b/14-phase3b2-react-implementation-and-acceptance.md).
+**Phase 3C-1 secure learner assignment APIs are implemented on the accepted Phase 3B foundation.** Authenticated learners can list their own published assignments, read learner-safe details, and atomically start or resume the single assessment generated during parent publication. Phase 3C-2 learner assignment screens remain a separate milestone. See the [Phase 3C-1 implementation summary](docs/mvp1-integration/phase3c/01-phase3c1-implementation-summary.md).
 
 ## Repository layout
 
@@ -63,6 +63,8 @@ After a parent configures a learner PIN and completes the handoff, `/learner/pra
 Authenticated parents land on `/parent/dashboard`. The dashboard loads a single bounded composition endpoint, keeps sibling metrics separate, and links to learner management, assignment management, assessment review, and detailed progress. It does not invent streaks, achievements, learning duration, or assignment counts.
 
 Phase 3B-2 adds `/parent/assignments`, `/parent/assignments/new`, `/parent/assignments/:assignmentId`, and `/parent/assignments/:assignmentId/edit`. These screens use only real assignment APIs, server-authoritative CBC options, versions, and allowed actions. Assignment publication generates a CBC Practice assessment; existing learner-safe assessment retrieval/submission and parent release synchronize the linked assignment lifecycle without copying questions, scores, or feedback into assignment records.
+
+Phase 3C-1 adds learner-only `GET /learner/assignments`, `GET /learner/assignments/{assignment_id}`, and `POST /learner/assignments/{assignment_id}/start`. Identity comes only from the active learner JWT/session. Start and continue reuse the existing linked assessment and `/learner/practice/{assessment_id}` path; they never regenerate questions or introduce server-side unsent-answer drafts. Phase 3C-2 must add the React list/detail/dashboard integration against these APIs.
 
 Apply migrations to a backup-tested environment before using Phase 3B-1:
 

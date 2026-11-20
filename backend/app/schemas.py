@@ -332,6 +332,58 @@ class AssignmentPage(BaseModel):
     next_cursor: str | None = None
 
 
+LearnerAssignmentStatus = Literal["assigned", "started", "submitted", "completed", "cancelled"]
+LearnerAssignmentAction = Literal["start", "continue", "view_submission", "view_feedback"]
+
+
+class LearnerAssignmentSummary(BaseModel):
+    id: int
+    title: str
+    grade: int
+    term: int
+    subject: str
+    strand: str
+    difficulty: str
+    question_count: int
+    status: LearnerAssignmentStatus
+    due_at: datetime | None = None
+    is_overdue: bool
+    is_late_submission: bool
+    has_started: bool
+    has_submitted: bool
+    feedback_available: bool
+    assessment_id: int | None = None
+    assessment_status: str
+    next_action: LearnerAssignmentAction | None = None
+    published_at: datetime
+    started_at: datetime | None = None
+    submitted_at: datetime | None = None
+    completed_at: datetime | None = None
+    updated_at: datetime
+
+
+class LearnerAssignmentDetail(LearnerAssignmentSummary):
+    instructions: str | None = None
+    allowed_actions: list[LearnerAssignmentAction]
+
+
+class LearnerAssignmentPage(BaseModel):
+    items: list[LearnerAssignmentSummary]
+    next_cursor: str | None = None
+
+
+class LearnerAssignmentStartRequest(BaseModel):
+    request_id: str = Field(..., min_length=16, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+    model_config = {"extra": "forbid"}
+
+
+class LearnerAssignmentStartResponse(BaseModel):
+    assignment: LearnerAssignmentDetail
+    assessment_id: int
+    practice_path: str
+
+
 class LearnerPracticeGenerateRequest(BaseModel):
     request_id: str = Field(..., min_length=16, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     term: int = Field(..., ge=1, le=3)
