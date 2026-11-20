@@ -233,6 +233,106 @@ export interface ParentAssessmentDetail extends ParentAssessmentListItem {
   audit_events: AssessmentAuditEvent[]
 }
 
+export type AssignmentStatus = 'draft' | 'assigned' | 'started' | 'submitted' | 'completed' | 'cancelled'
+export type AssignmentDifficulty = 'Easy' | 'Medium' | 'Hard'
+export type AssignmentAction = 'edit' | 'publish' | 'cancel' | 'review_assessment' | 'view_assessment'
+
+export interface AssignmentSubjectOption {
+  name: string
+  strands: string[]
+}
+
+export interface AssignmentOptions {
+  learner_id: number
+  learner_name: string
+  grade: 5 | 6 | 7
+  terms: Array<1 | 2 | 3>
+  subjects: AssignmentSubjectOption[]
+  difficulties: AssignmentDifficulty[]
+  question_counts: number[]
+  display_timezone: string
+}
+
+export interface AssignmentSummary {
+  id: number
+  student_id: number
+  learner_name: string
+  title: string
+  grade: 5 | 6 | 7
+  term: 1 | 2 | 3
+  subject: string
+  strand: string
+  difficulty: AssignmentDifficulty
+  question_count: number
+  status: AssignmentStatus
+  due_at: string | null
+  is_overdue: boolean
+  is_late_submission: boolean
+  assessment_id: number | null
+  assessment_status: string | null
+  version: number
+  published_at: string | null
+  started_at: string | null
+  submitted_at: string | null
+  completed_at: string | null
+  cancelled_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface AssignmentDetail extends AssignmentSummary {
+  instructions: string | null
+  allowed_actions: AssignmentAction[]
+  linked_assessment: {
+    assessment_id: number
+    status: string
+    review_path: string | null
+  } | null
+}
+
+export interface AssignmentPage {
+  items: AssignmentSummary[]
+  next_cursor: string | null
+}
+
+export interface AssignmentCreateRequest {
+  request_id: string
+  student_id: number
+  term: 1 | 2 | 3
+  subject: string
+  strand: string
+  difficulty: AssignmentDifficulty
+  question_count: number
+  title?: string
+  instructions?: string | null
+  due_local?: string
+  due_timezone?: string
+}
+
+export interface AssignmentUpdateRequest {
+  expected_version: number
+  student_id?: number
+  term?: 1 | 2 | 3
+  subject?: string
+  strand?: string
+  difficulty?: AssignmentDifficulty
+  question_count?: number
+  title?: string
+  instructions?: string | null
+  due_local?: string
+  due_timezone?: string
+  clear_due_date?: boolean
+}
+
+export interface AssignmentListFilters {
+  studentId?: number
+  status?: AssignmentStatus
+  subject?: string
+  due?: 'overdue' | 'upcoming' | 'none'
+  cursor?: string
+  limit?: number
+}
+
 export interface ParentDashboardIdentity {
   id: number
   full_name: string

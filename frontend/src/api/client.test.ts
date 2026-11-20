@@ -54,3 +54,23 @@ describe('ApiClient parent dashboard contract', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/parent/dashboard?student_id=42&review_cursor=opaque&review_limit=5&recent_limit=4', expect.any(Object))
   })
 })
+
+describe('ApiClient parent assignment contracts', () => {
+  it('serializes server-side assignment filters and cursor pagination', async () => {
+    const client = new ApiClient('/api')
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    await client.parentAssignments({ studentId: 7, status: 'assigned', subject: 'Mathematics', due: 'overdue', cursor: 'opaque', limit: 8 })
+    expect(fetchMock).toHaveBeenCalledWith('/api/parent/assignments?student_id=7&status=assigned&subject=Mathematics&due=overdue&cursor=opaque&limit=8', expect.any(Object))
+  })
+
+  it('sends the exact version and stable request id for assignment actions', async () => {
+    const client = new ApiClient('/api')
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ id: 12 }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+    vi.stubGlobal('fetch', fetchMock)
+    await client.publishParentAssignment(12, 'publish_1234567890abcdef', 4)
+    await client.cancelParentAssignment(12, 'cancel_1234567890abcdef', 5, 'Schedule changed')
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/parent/assignments/12/publish', expect.objectContaining({ method: 'POST', body: JSON.stringify({ request_id: 'publish_1234567890abcdef', expected_version: 4 }) }))
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/parent/assignments/12/cancel', expect.objectContaining({ method: 'POST', body: JSON.stringify({ request_id: 'cancel_1234567890abcdef', expected_version: 5, reason: 'Schedule changed' }) }))
+  })
+})

@@ -1,5 +1,9 @@
 # Phase 3B React screen integration matrix
 
+## Phase 3B-2 implementation status
+
+The four parent routes in this matrix are implemented in Phase 3B-2 using the accepted Phase 3B-1 contracts. Parent Dashboard links to Assignment Management without fabricated counts. Learner assignment directory/detail/start rows remain design-only Phase 3C dependencies and were not implemented.
+
 ## Design-system direction
 
 Preserve the current Nunito typography, parent/learner route guards, responsive shells, button/status styles, cards, illustrations, and API error patterns. The `Digital Kids Assignments Dashboard.png` reference is useful for hierarchy and responsive intent, not as a data contract.
@@ -10,10 +14,10 @@ Do not render its sample values (`12 assignments`, `82%`, recommendations, bell 
 
 | Route | Role | Purpose | Reuse |
 |---|---|---|---|
-| `/parent/assignments` | Parent | Directory, real status counts and filters | Parent workflow header/panels, learner filter patterns |
-| `/parent/assignments/new` | Parent | Create and save draft | Learner selector; Practice field concepts, not learner Practice state |
-| `/parent/assignments/:assignmentId/edit` | Parent | Edit eligible fields | Same form in edit mode |
-| `/parent/assignments/:assignmentId` | Parent | Assignment status, actions, linked review | Assessment status badges and review navigation |
+| `/parent/assignments` | Parent | **Implemented:** server-filtered, cursor-paginated directory | Parent workflow header/panels, learner filter patterns |
+| `/parent/assignments/new` | Parent | **Implemented:** create and save draft | Learner selector; Practice field concepts, not learner Practice state |
+| `/parent/assignments/:assignmentId/edit` | Parent | **Implemented:** lifecycle-aware optimistic edit | Shared assignment form in edit mode |
+| `/parent/assignments/:assignmentId` | Parent | **Implemented:** assignment status/actions/linked review | Assignment badges and existing assessment navigation |
 | `/learner/assignments` | Learner | Published assignment list | Learner panel/card patterns |
 | `/learner/assignments/:assignmentId` | Learner | Safe detail and start/continue/status | Learner route and status components |
 | `/learner/practice/:assessmentId` | Learner | Existing Question Player | Reuse unchanged UI; add assignment context/back link |

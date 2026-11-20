@@ -25,6 +25,9 @@ import ParentAssessmentsPage from './pages/ParentAssessmentsPage'
 import ParentAssessmentDetailPage from './pages/ParentAssessmentDetailPage'
 import ParentProgressPage from './pages/ParentProgressPage'
 import ParentDashboardPage from './pages/ParentDashboardPage'
+import ParentAssignmentsPage from './pages/ParentAssignmentsPage'
+import ParentAssignmentFormPage from './pages/ParentAssignmentFormPage'
+import ParentAssignmentDetailPage from './pages/ParentAssignmentDetailPage'
 
 export default function App() {
   return (
@@ -42,6 +45,10 @@ export default function App() {
             <Route path="select-learner" element={<ParentSelectLearnerPage />} />
             <Route path="assessments" element={<ParentAssessmentsPage />} />
             <Route path="assessments/:assessmentId" element={<ParentAssessmentDetailPage />} />
+            <Route path="assignments" element={<ParentAssignmentsPage />} />
+            <Route path="assignments/new" element={<ParentAssignmentFormPage />} />
+            <Route path="assignments/:assignmentId" element={<ParentAssignmentDetailPage />} />
+            <Route path="assignments/:assignmentId/edit" element={<ParentAssignmentFormPage />} />
             <Route path="progress" element={<ParentProgressPage />} />
           </Route>
         </Route>

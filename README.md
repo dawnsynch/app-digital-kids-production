@@ -4,7 +4,7 @@ Consolidated Phase 1 repository containing the existing FastAPI MVP and the exis
 
 ## Status
 
-**Phase 3B-1 backend foundation is implemented; React assignment management remains a separate Phase 3B-2 milestone.** Authenticated parents can create, list, retrieve, edit, publish, and cancel CBC assignments for owned learners. Published assignments reuse the existing assessment engine and link exactly one ready assessment attempt. See the [Phase 3B implementation report](docs/mvp1-integration/phase3b/12-backend-implementation-and-verification.md).
+**Phase 3B-2 parent assignment management is implemented on the accepted Phase 3B-1 backend foundation.** Authenticated parents can create, list, retrieve, edit, publish, and cancel CBC assignments for owned learners through the React application. Learner assignment execution remains a separate Phase 3C milestone. See the [Phase 3B-2 implementation report](docs/mvp1-integration/phase3b/14-phase3b2-react-implementation-and-acceptance.md).
 
 ## Repository layout
 
@@ -60,9 +60,9 @@ The default configuration uses mock AI. Set a real `OPENAI_API_KEY` and explicit
 
 After a parent configures a learner PIN and completes the handoff, `/learner/practice` generates learner-scoped work. Drafts stay in memory until the learner confirms final submission, after which they are server-locked. The learner signs out before the parent independently opens `/parent/assessments`, marks, reviews, and releases the result. A reauthenticated learner can then reopen the assessment from Recent Practice to view released feedback.
 
-Authenticated parents land on `/parent/dashboard`. The dashboard loads a single bounded composition endpoint, keeps sibling metrics separate, and links to learner management, assessment review, and detailed progress. It does not invent streaks, achievements, learning duration, or assignment data.
+Authenticated parents land on `/parent/dashboard`. The dashboard loads a single bounded composition endpoint, keeps sibling metrics separate, and links to learner management, assignment management, assessment review, and detailed progress. It does not invent streaks, achievements, learning duration, or assignment counts.
 
-The Phase 3B-1 API adds parent assignment management under `/parent/assignments`. It does not add React assignment screens or new learner assignment list/start routes. Assignment publication generates a CBC Practice assessment; existing learner-safe assessment retrieval/submission and parent release synchronize the linked assignment lifecycle without copying questions, scores, or feedback into assignment records.
+Phase 3B-2 adds `/parent/assignments`, `/parent/assignments/new`, `/parent/assignments/:assignmentId`, and `/parent/assignments/:assignmentId/edit`. These screens use only real assignment APIs, server-authoritative CBC options, versions, and allowed actions. Assignment publication generates a CBC Practice assessment; existing learner-safe assessment retrieval/submission and parent release synchronize the linked assignment lifecycle without copying questions, scores, or feedback into assignment records.
 
 Apply migrations to a backup-tested environment before using Phase 3B-1:
 

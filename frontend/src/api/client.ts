@@ -20,6 +20,12 @@ import type {
   ParentDashboardResponse,
   AssessmentStatusResponse,
   ActivityPage,
+  AssignmentCreateRequest,
+  AssignmentDetail,
+  AssignmentListFilters,
+  AssignmentOptions,
+  AssignmentPage,
+  AssignmentUpdateRequest,
   AssessmentHistoryPage,
   PerformanceGroupResponse,
   PerformanceTrendResponse,
@@ -149,6 +155,32 @@ export class ApiClient {
   }
   parentAssessment = (assessmentId: number) =>
     this.request<ParentAssessmentDetail>(`/revision/parent/assessments/${assessmentId}`)
+  parentAssignmentOptions = (studentId: number, signal?: AbortSignal) =>
+    this.request<AssignmentOptions>(`/parent/assignments/options?student_id=${studentId}`, { signal })
+  parentAssignments = (filters: AssignmentListFilters = {}, signal?: AbortSignal) => {
+    const query = new URLSearchParams()
+    if (filters.studentId) query.set('student_id', String(filters.studentId))
+    if (filters.status) query.set('status', filters.status)
+    if (filters.subject) query.set('subject', filters.subject)
+    if (filters.due) query.set('due', filters.due)
+    if (filters.cursor) query.set('cursor', filters.cursor)
+    if (filters.limit) query.set('limit', String(filters.limit))
+    return this.request<AssignmentPage>(`/parent/assignments${query.size ? `?${query}` : ''}`, { signal })
+  }
+  parentAssignment = (assignmentId: number, signal?: AbortSignal) =>
+    this.request<AssignmentDetail>(`/parent/assignments/${assignmentId}`, { signal })
+  createParentAssignment = (payload: AssignmentCreateRequest) =>
+    this.request<AssignmentDetail>('/parent/assignments', { method: 'POST', body: payload })
+  updateParentAssignment = (assignmentId: number, payload: AssignmentUpdateRequest) =>
+    this.request<AssignmentDetail>(`/parent/assignments/${assignmentId}`, { method: 'PATCH', body: payload })
+  publishParentAssignment = (assignmentId: number, requestId: string, expectedVersion: number) =>
+    this.request<AssignmentDetail>(`/parent/assignments/${assignmentId}/publish`, {
+      method: 'POST', body: { request_id: requestId, expected_version: expectedVersion },
+    })
+  cancelParentAssignment = (assignmentId: number, requestId: string, expectedVersion: number, reason?: string) =>
+    this.request<AssignmentDetail>(`/parent/assignments/${assignmentId}/cancel`, {
+      method: 'POST', body: { request_id: requestId, expected_version: expectedVersion, ...(reason ? { reason } : {}) },
+    })
   markParentAssessment = (assessmentId: number, requestId: string) =>
     this.request<ParentAssessmentDetail>(`/revision/parent/assessments/${assessmentId}/mark`, { method: 'POST', body: { request_id: requestId } })
   reviewParentAssessment = (assessmentId: number, requestId: string) =>
