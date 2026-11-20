@@ -28,6 +28,8 @@ import ParentDashboardPage from './pages/ParentDashboardPage'
 import ParentAssignmentsPage from './pages/ParentAssignmentsPage'
 import ParentAssignmentFormPage from './pages/ParentAssignmentFormPage'
 import ParentAssignmentDetailPage from './pages/ParentAssignmentDetailPage'
+import LearnerAssignmentsPage from './pages/LearnerAssignmentsPage'
+import LearnerAssignmentDetailPage from './pages/LearnerAssignmentDetailPage'
 
 export default function App() {
   return (
@@ -60,6 +62,8 @@ export default function App() {
             <Route path="/learner/dashboard" element={<AuthenticatedLearnerDashboardPage />} />
             <Route path="/learner/practice" element={<PracticePage />} />
             <Route path="/learner/practice/:assessmentId" element={<PracticeQuestionPage />} />
+            <Route path="/learner/assignments" element={<LearnerAssignmentsPage />} />
+            <Route path="/learner/assignments/:assignmentId" element={<LearnerAssignmentDetailPage />} />
             <Route path="/learner/subjects" element={<ChooseSubjectsPage />} />
             <Route path="/learner/subjects/mathematics" element={<MathematicsPage />} />
             <Route path="/learner/progress" element={<ProgressPage />} />

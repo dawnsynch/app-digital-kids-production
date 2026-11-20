@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { ArrowRightIcon } from '../components/icons/Icons'
 import { usePractice } from '../practice/PracticeContext'
@@ -7,6 +7,7 @@ import { usePractice } from '../practice/PracticeContext'
 export default function PracticeQuestionPage() {
   const { assessmentId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { logoutLearner } = useAuth()
   const {
     assessment, receipt, feedback, drafts, loading, error,
@@ -15,6 +16,9 @@ export default function PracticeQuestionPage() {
   const [index, setIndex] = useState(0)
   const [reviewing, setReviewing] = useState(false)
   const numericId = Number(assessmentId)
+  const assignmentContext = location.state as { assignmentId?: number; assignmentTitle?: string; assignmentLate?: boolean } | null
+  const fromAssignment = Number.isInteger(assignmentContext?.assignmentId) && Boolean(assignmentContext?.assignmentTitle)
+  const submittedAt = receipt?.submitted_at || assessment?.submitted_at
 
   useEffect(() => {
     if (!Number.isInteger(numericId) || numericId < 1 || assessment?.assessment_id === numericId) return
@@ -51,7 +55,7 @@ export default function PracticeQuestionPage() {
 
   const leave = () => {
     if (!submitted && answeredCount > 0 && !window.confirm('Leave this practice? Draft answers are kept only in this active learner session.')) return
-    navigate('/learner/practice')
+    navigate(fromAssignment ? `/learner/assignments/${assignmentContext?.assignmentId}` : '/learner/practice')
   }
 
   const submit = async () => {
@@ -73,6 +77,7 @@ export default function PracticeQuestionPage() {
   if (assessment.status === 'released' && feedback) {
     return <section className="practice-player practice-feedback" aria-labelledby="released-feedback-title">
       <header className="practice-player__header"><div><p>{feedback.subject} · {feedback.strand}</p><h1 id="released-feedback-title">Released Feedback</h1></div><button type="button" className="practice-player__exit" onClick={() => navigate('/learner/dashboard')}>Dashboard</button></header>
+      {fromAssignment ? <div className="practice-assignment-context">Assignment: {assignmentContext?.assignmentTitle}{assignmentContext?.assignmentLate ? ' · Submitted late' : ''}</div> : null}
       <article className="practice-player__card practice-feedback__summary">
         <p className="practice-player__skill">Reviewed and released by your parent</p>
         <h2>{feedback.result.percentage}% · {feedback.result.score} of {feedback.result.total_marks} marks</h2>
@@ -80,18 +85,20 @@ export default function PracticeQuestionPage() {
         <div className="practice-feedback__columns"><div><h3>Strengths</h3><ul>{feedback.result.strengths.map((item) => <li key={item}>{item}</li>)}</ul></div><div><h3>Try next</h3><ul>{feedback.result.recommendations.map((item) => <li key={item}>{item}</li>)}</ul></div></div>
       </article>
       <div className="practice-review__list">{feedback.result.marked_questions.map((item, itemIndex) => <article key={item.question_id} className="practice-review__item"><strong>Question {itemIndex + 1}</strong><h3>{item.question}</h3><p><b>Your answer:</b> {item.student_answer || 'Not answered'}</p><p><b>Expected:</b> {item.expected_answer}</p><p><b>Feedback:</b> {item.feedback}</p><span>{item.marks_awarded} / {item.total_marks} marks</span></article>)}</div>
+      {fromAssignment ? <button type="button" className="practice-assignment-back" onClick={() => navigate('/learner/assignments')}>Back to Assignments</button> : null}
     </section>
   }
 
   if (submitted) {
     return <section className="practice-player practice-receipt" aria-labelledby="submission-receipt-title">
       <header className="practice-player__header"><div><p>{assessment.subject} · {assessment.strand}</p><h1 id="submission-receipt-title">Answers Submitted</h1></div><span className="assessment-status">{assessment.status.replace('_', ' ')}</span></header>
+      {fromAssignment ? <div className="practice-assignment-context">Assignment: {assignmentContext?.assignmentTitle}{assignmentContext?.assignmentLate ? ' · Submitted late' : ''}</div> : null}
       <article className="practice-player__card">
         <p className="practice-receipt__check" aria-hidden="true">✓</p>
         <h2>Your final answers are locked safely.</h2>
         <p>{receipt?.message || 'A parent can review and mark this assessment. Scores stay hidden until the result is reviewed and released.'}</p>
-        {receipt ? <p><strong>{receipt.answered_count}</strong> answered · <strong>{receipt.unanswered_count}</strong> unanswered · Submission version {receipt.submission_version}</p> : null}
-        <div className="practice-receipt__actions"><button type="button" onClick={() => setReviewing(true)}>View Submitted Answers</button><button type="button" onClick={() => void parentSignIn()}>Parent Sign In to Review</button></div>
+        {receipt ? <p><strong>{receipt.answered_count}</strong> answered · <strong>{receipt.unanswered_count}</strong> unanswered{submittedAt ? ` · Submitted ${new Intl.DateTimeFormat('en-KE', { timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(submittedAt))} (Africa/Nairobi)` : ''}</p> : submittedAt ? <p>Submitted {new Intl.DateTimeFormat('en-KE', { timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(submittedAt))} (Africa/Nairobi)</p> : null}
+        <div className="practice-receipt__actions"><button type="button" onClick={() => setReviewing(true)}>View Submitted Answers</button>{fromAssignment ? <button type="button" onClick={() => navigate('/learner/assignments')}>Back to Assignments</button> : null}<button type="button" onClick={() => void parentSignIn()}>Parent Sign In to Review</button></div>
       </article>
       {reviewing ? <div className="practice-review__list">{assessment.questions.map((item, itemIndex) => <article key={item.id} className="practice-review__item"><strong>Question {itemIndex + 1}</strong><h3>{item.question}</h3><p>{drafts[item.id] || 'Not answered'}</p></article>)}</div> : null}
     </section>
@@ -111,6 +118,7 @@ export default function PracticeQuestionPage() {
 
   return <section className="practice-player" aria-labelledby="practice-question-title">
     <header className="practice-player__header"><div><p>{assessment.subject} · {assessment.strand}</p><h1 id="practice-question-title">Question {index + 1} of {assessment.questions.length}</h1></div><button type="button" className="practice-player__exit" onClick={leave}>Exit Practice</button></header>
+    {fromAssignment ? <div className="practice-assignment-context">Assignment: {assignmentContext?.assignmentTitle}</div> : null}
     <div className="practice-player__progress" aria-label={`${index + 1} of ${assessment.questions.length} questions`}><span style={{ width: `${((index + 1) / assessment.questions.length) * 100}%` }} /></div>
     <div className="practice-player__dots" aria-label={`${answeredCount} questions answered`}>{assessment.questions.map((item, itemIndex) => <button key={item.id} type="button" className={(drafts[item.id] || '').trim() ? 'is-complete' : ''} aria-label={`Question ${itemIndex + 1}${(drafts[item.id] || '').trim() ? ', answered' : ', unanswered'}`} onClick={() => setIndex(itemIndex)}>{itemIndex + 1}</button>)}</div>
     <article className="practice-player__card">

@@ -7,6 +7,10 @@ import type {
   LearnerAccessStatus,
   LearnerHandoff,
   LearnerIdentity,
+  LearnerAssignmentDetail,
+  LearnerAssignmentFilters,
+  LearnerAssignmentPage,
+  LearnerAssignmentStartResponse,
   LearnerAssessmentListItem,
   LearnerPracticeAssessment,
   LearnerPracticeGenerateRequest,
@@ -138,6 +142,21 @@ export class ApiClient {
   learnerReleasedFeedback = (assessmentId: number) =>
     this.request<LearnerReleasedFeedback>(`/revision/learner/${assessmentId}/feedback`)
   learnerAssessments = () => this.request<LearnerAssessmentListItem[]>('/revision/learner/assessments')
+  learnerAssignments = (filters: LearnerAssignmentFilters = {}, signal?: AbortSignal) => {
+    const query = new URLSearchParams()
+    if (filters.status) query.set('status', filters.status)
+    if (filters.subject) query.set('subject', filters.subject)
+    if (filters.due) query.set('due', filters.due)
+    if (filters.cursor) query.set('cursor', filters.cursor)
+    if (filters.limit) query.set('limit', String(filters.limit))
+    return this.request<LearnerAssignmentPage>(`/learner/assignments${query.size ? `?${query}` : ''}`, { signal })
+  }
+  learnerAssignment = (assignmentId: number, signal?: AbortSignal) =>
+    this.request<LearnerAssignmentDetail>(`/learner/assignments/${assignmentId}`, { signal })
+  startLearnerAssignment = (assignmentId: number, requestId: string) =>
+    this.request<LearnerAssignmentStartResponse>(`/learner/assignments/${assignmentId}/start`, {
+      method: 'POST', body: { request_id: requestId },
+    })
   parentAssessments = (filters: { studentId?: number; status?: string } = {}) => {
     const query = new URLSearchParams()
     if (filters.studentId) query.set('student_id', String(filters.studentId))

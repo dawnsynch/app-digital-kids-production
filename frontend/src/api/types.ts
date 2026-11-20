@@ -295,6 +295,59 @@ export interface AssignmentPage {
   next_cursor: string | null
 }
 
+export type LearnerAssignmentStatus = 'assigned' | 'started' | 'submitted' | 'completed' | 'cancelled'
+export type LearnerAssignmentAction = 'start' | 'continue' | 'view_submission' | 'view_feedback'
+
+export interface LearnerAssignmentSummary {
+  id: number
+  title: string
+  grade: 5 | 6 | 7
+  term: 1 | 2 | 3
+  subject: string
+  strand: string
+  difficulty: AssignmentDifficulty
+  question_count: number
+  status: LearnerAssignmentStatus
+  due_at: string | null
+  is_overdue: boolean
+  is_late_submission: boolean
+  has_started: boolean
+  has_submitted: boolean
+  feedback_available: boolean
+  assessment_id: number | null
+  assessment_status: string
+  next_action: LearnerAssignmentAction | null
+  published_at: string
+  started_at: string | null
+  submitted_at: string | null
+  completed_at: string | null
+  updated_at: string
+}
+
+export interface LearnerAssignmentDetail extends LearnerAssignmentSummary {
+  instructions: string | null
+  allowed_actions: LearnerAssignmentAction[]
+}
+
+export interface LearnerAssignmentPage {
+  items: LearnerAssignmentSummary[]
+  next_cursor: string | null
+}
+
+export interface LearnerAssignmentFilters {
+  status?: LearnerAssignmentStatus
+  subject?: string
+  due?: 'overdue' | 'upcoming' | 'none'
+  cursor?: string
+  limit?: number
+}
+
+export interface LearnerAssignmentStartResponse {
+  assignment: LearnerAssignmentDetail
+  assessment_id: number
+  practice_path: string
+}
+
 export interface AssignmentCreateRequest {
   request_id: string
   student_id: number

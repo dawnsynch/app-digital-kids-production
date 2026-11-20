@@ -25,6 +25,8 @@ export default function AppLayout() {
     ? 'learn'
     : activePath.startsWith('/practice')
       ? 'practice'
+      : activePath.startsWith('/assignments')
+        ? 'assignments'
       : activePath.startsWith('/coding-technology')
         ? 'coding'
         : activePath.startsWith('/bible-learning')
@@ -63,6 +65,10 @@ export default function AppLayout() {
     }
     if (id === 'practice') {
       navigate(`${learnerPrefix}/practice`)
+      return
+    }
+    if (id === 'assignments' && user?.role === 'learner') {
+      navigate('/learner/assignments')
       return
     }
     if (id === 'subjects') {
@@ -115,6 +121,7 @@ export default function AppLayout() {
           onSelect={select}
           open={navOpen}
           onClose={() => setNavOpen(false)}
+          learnerMode={user?.role === 'learner'}
         />
 
         <main className="app__content">

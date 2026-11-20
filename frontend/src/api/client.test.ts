@@ -74,3 +74,22 @@ describe('ApiClient parent assignment contracts', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/parent/assignments/12/cancel', expect.objectContaining({ method: 'POST', body: JSON.stringify({ request_id: 'cancel_1234567890abcdef', expected_version: 5, reason: 'Schedule changed' }) }))
   })
 })
+
+describe('ApiClient learner assignment contracts', () => {
+  it('uses token-derived filters and never sends a learner identifier', async () => {
+    const client = new ApiClient('/api')
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    await client.learnerAssignments({ status: 'started', subject: 'Mathematics', due: 'overdue', cursor: 'opaque', limit: 8 })
+    expect(fetchMock).toHaveBeenCalledWith('/api/learner/assignments?status=started&subject=Mathematics&due=overdue&cursor=opaque&limit=8', expect.any(Object))
+    expect(fetchMock.mock.calls[0][0]).not.toContain('student_id')
+  })
+
+  it('sends only the stable request id when starting an assignment', async () => {
+    const client = new ApiClient('/api')
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    await client.startLearnerAssignment(12, 'start_1234567890abcdef')
+    expect(fetchMock).toHaveBeenCalledWith('/api/learner/assignments/12/start', expect.objectContaining({ method: 'POST', body: JSON.stringify({ request_id: 'start_1234567890abcdef' }) }))
+  })
+})

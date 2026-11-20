@@ -26,6 +26,8 @@ export default function PracticePage() {
   const [difficulty, setDifficulty] = useState('medium')
   const [questions, setQuestions] = useState(10)
   const [recent, setRecent] = useState<LearnerAssessmentListItem[]>([])
+  const requestedSubject = searchParams.get('subject')
+  const requestedStrand = searchParams.get('strand')
 
   useEffect(() => {
     if (!learnerMode || options) return
@@ -41,14 +43,12 @@ export default function PracticePage() {
 
   useEffect(() => {
     if (!options) return
-    const requestedSubject = searchParams.get('subject')
     const subject = options.subjects.some((item) => item.name === requestedSubject) ? requestedSubject! : options.subjects[0]?.name || ''
     const subjectOptions = options.subjects.find((item) => item.name === subject)?.strands || []
-    const requestedStrand = searchParams.get('strand')
     const strand = subjectOptions.includes(requestedStrand || '') ? requestedStrand! : subjectOptions[0] || ''
     setValues({ grade: `Grade ${options.grade}`, term: `Term ${options.terms[0]}`, subject, strand })
     setQuestions(options.question_counts.includes(10) ? 10 : options.question_counts[0])
-  }, [options, searchParams])
+  }, [options, requestedStrand, requestedSubject])
 
   const fields = useMemo<SetupField[]>(() => {
     if (!options) return SETUP_FIELDS
