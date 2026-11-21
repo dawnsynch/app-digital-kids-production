@@ -15,7 +15,7 @@ vi.mock('../api/client', async (loadOriginal) => {
 })
 
 const learner: Student = { id: 4, parent_id: 1, name: 'Amina', grade: 5, age_group: null, created_at: '2026-01-01T00:00:00Z' }
-const options: AssignmentOptions = { learner_id: 4, learner_name: 'Amina', grade: 5, terms: [1, 2, 3], subjects: [{ name: 'Mathematics', strands: ['Fractions', 'Geometry'] }], difficulties: ['Easy', 'Medium', 'Hard'], question_counts: [5, 10], display_timezone: 'Africa/Nairobi' }
+const options: AssignmentOptions = { learner_id: 4, learner_name: 'Amina', grade: 5, terms: [1, 2, 3], subjects: [{ id: 'mathematics', name: 'Mathematics', official_name: 'Mathematics', verification_status: 'source_verified', generation_mode: 'verified_strand_legacy_generator', source: { title: 'KICD Mathematics', url: 'https://kicd.ac.ke/', version: 'Revised 2024', verification_date: '2026-11-20' }, strands: ['Fractions', 'Geometry'], strand_options: [] }], difficulties: ['Easy', 'Medium', 'Hard'], question_counts: [5, 10], display_timezone: 'Africa/Nairobi' }
 const detail: AssignmentDetail = { id: 9, student_id: 4, learner_name: 'Amina', title: 'Fractions', grade: 5, term: 1, subject: 'Mathematics', strand: 'Fractions', difficulty: 'Medium', question_count: 5, status: 'assigned', due_at: null, is_overdue: false, is_late_submission: false, assessment_id: 20, assessment_status: 'ready', version: 2, published_at: '2026-01-02T00:00:00Z', started_at: null, submitted_at: null, completed_at: null, cancelled_at: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', instructions: 'Work carefully', allowed_actions: ['edit', 'cancel'], linked_assessment: { assessment_id: 20, status: 'ready', review_path: null } }
 
 function renderRoute(path: string) {

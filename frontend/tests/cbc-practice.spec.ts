@@ -58,7 +58,7 @@ test.describe('Phase 2A CBC practice', () => {
     await expect(page).toHaveURL(/\/learner\/practice$/)
     await expect(page.getByText('Practice Learner · Grade 5 verified learner practice')).toBeVisible()
     await page.getByLabel('Choose your subject').selectOption('Mathematics')
-    await page.getByLabel('Choose your strand').selectOption('Fractions')
+    await page.getByLabel('Choose your strand').selectOption('Numbers')
     await page.getByRole('radio', { name: /5 Questions/i }).click()
     await page.getByRole('button', { name: /Start Practice/ }).click()
     await expect(page).toHaveURL(/\/learner\/practice\/\d+$/)

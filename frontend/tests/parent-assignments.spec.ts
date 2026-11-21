@@ -68,7 +68,7 @@ test.describe('Phase 3B-2 parent assignment management', () => {
     await page.getByRole('button', { name: 'Create Assignment' }).first().click()
     await page.getByLabel(/^Assignment title/).fill('Fractions Week One')
     await page.getByLabel(/^Subject/).selectOption('Mathematics')
-    await page.getByLabel(/^Topic \/ strand/).selectOption('Fractions')
+    await page.getByLabel(/^Topic \/ strand/).selectOption('Numbers')
     await page.getByLabel(/^Difficulty/).selectOption('Medium')
     await page.getByLabel(/^Question count/).selectOption('5')
     await page.getByLabel(/^Instructions/).fill('Complete all questions and show your working.')

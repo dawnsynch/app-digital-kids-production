@@ -83,7 +83,11 @@ def test_parent_assignment_create_replay_list_edit_and_ownership(client: TestCli
     assert options.status_code == 200
     assert options.headers["cache-control"] == "no-store"
     assert options.json()["grade"] == 5
-    assert "Fractions" in next(item for item in options.json()["subjects"] if item["name"] == "Mathematics")["strands"]
+    mathematics = next(item for item in options.json()["subjects"] if item["name"] == "Mathematics")
+    assert mathematics["id"] == "mathematics"
+    assert mathematics["verification_status"] == "source_verified"
+    assert "Numbers" in mathematics["strands"]
+    assert "Fractions" not in mathematics["strands"]
 
     first = client.post("/parent/assignments", json=payload, headers=headers_a)
     replay = client.post("/parent/assignments", json=payload, headers=headers_a)

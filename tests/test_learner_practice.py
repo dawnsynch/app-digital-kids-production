@@ -83,7 +83,7 @@ def test_learner_options_generation_idempotency_and_safe_retrieval(client: TestC
         stored = db.scalar(select(AssessmentAttempt))
         assert stored is not None
         assert stored.question_schema_version == "phase4a1-text-v1"
-        assert stored.curriculum_catalog_version == "cbc-mvp1-v1"
+        assert stored.curriculum_catalog_version == "kicd-2024-phase4a2-v1"
         assert stored.quality_status == "accepted"
         metadata = stored.generation_metadata_json or ""
         assert '"outcome": "accepted"' in metadata

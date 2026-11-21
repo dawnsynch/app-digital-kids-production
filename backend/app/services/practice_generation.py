@@ -13,12 +13,12 @@ from sqlalchemy.orm import Session
 
 from ..config import Settings, get_settings
 from ..models import AssessmentAttempt
-from .cbc_curriculum import validate_cbc_configuration
+from .cbc_curriculum import CATALOG_VERSION, validate_cbc_configuration
 from .openai_service import ProviderQuestionGeneration, generate_revision_questions
 from .safety_service import validate_child_safe_text
 
 QUESTION_SCHEMA_VERSION = "phase4a1-text-v1"
-CURRICULUM_CATALOG_VERSION = "cbc-mvp1-v1"
+CURRICULUM_CATALOG_VERSION = CATALOG_VERSION
 PROMPT_VERSION = "phase4a1-revision-v1"
 
 

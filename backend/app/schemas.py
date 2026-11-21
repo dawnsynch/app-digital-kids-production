@@ -172,9 +172,46 @@ class RevisionGenerateResponse(BaseModel):
     questions: list[RevisionQuestion]
 
 
-class LearnerPracticeSubject(BaseModel):
+class CurriculumSourceReference(BaseModel):
+    title: str
+    url: str
+    version: str
+    verification_date: str
+
+
+class CurriculumObjectiveOption(BaseModel):
+    id: str
+    learning_outcome: str
+    source_page: str
+    question_formats: list[str]
+    verification_status: str
+    generation_enabled: bool
+
+
+class CurriculumSubStrandOption(BaseModel):
+    id: str
     name: str
+    verification_status: str
+    objectives: list[CurriculumObjectiveOption]
+
+
+class CurriculumStrandOption(BaseModel):
+    id: str
+    name: str
+    verification_status: str
+    source: CurriculumSourceReference | None = None
+    sub_strands: list[CurriculumSubStrandOption]
+
+
+class LearnerPracticeSubject(BaseModel):
+    id: str
+    name: str
+    official_name: str
+    verification_status: str
+    generation_mode: str
+    source: CurriculumSourceReference
     strands: list[str]
+    strand_options: list[CurriculumStrandOption]
 
 
 class LearnerPracticeOptions(BaseModel):
@@ -187,8 +224,14 @@ class LearnerPracticeOptions(BaseModel):
 
 
 class AssignmentSubjectOption(BaseModel):
+    id: str
     name: str
+    official_name: str
+    verification_status: str
+    generation_mode: str
+    source: CurriculumSourceReference
     strands: list[str]
+    strand_options: list[CurriculumStrandOption]
 
 
 class AssignmentOptions(BaseModel):

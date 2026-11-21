@@ -146,9 +146,51 @@ export interface LearnerPracticeOptions {
   learner_name: string
   grade: 5 | 6 | 7
   terms: Array<1 | 2 | 3>
-  subjects: Array<{ name: string; strands: string[] }>
+  subjects: CurriculumSubjectOption[]
   difficulty: Array<'Easy' | 'Medium' | 'Hard'>
   question_counts: number[]
+}
+
+export interface CurriculumSourceReference {
+  title: string
+  url: string
+  version: string
+  verification_date: string
+}
+
+export interface CurriculumObjectiveOption {
+  id: string
+  learning_outcome: string
+  source_page: string
+  question_formats: string[]
+  verification_status: string
+  generation_enabled: boolean
+}
+
+export interface CurriculumSubStrandOption {
+  id: string
+  name: string
+  verification_status: string
+  objectives: CurriculumObjectiveOption[]
+}
+
+export interface CurriculumStrandOption {
+  id: string
+  name: string
+  verification_status: string
+  source: CurriculumSourceReference | null
+  sub_strands: CurriculumSubStrandOption[]
+}
+
+export interface CurriculumSubjectOption {
+  id: string
+  name: string
+  official_name: string
+  verification_status: string
+  generation_mode: string
+  source: CurriculumSourceReference
+  strands: string[]
+  strand_options: CurriculumStrandOption[]
 }
 
 export interface LearnerPracticeGenerateRequest {
@@ -237,10 +279,7 @@ export type AssignmentStatus = 'draft' | 'assigned' | 'started' | 'submitted' | 
 export type AssignmentDifficulty = 'Easy' | 'Medium' | 'Hard'
 export type AssignmentAction = 'edit' | 'publish' | 'cancel' | 'review_assessment' | 'view_assessment'
 
-export interface AssignmentSubjectOption {
-  name: string
-  strands: string[]
-}
+export type AssignmentSubjectOption = CurriculumSubjectOption
 
 export interface AssignmentOptions {
   learner_id: number

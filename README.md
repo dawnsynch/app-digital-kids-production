@@ -146,6 +146,7 @@ python3 scripts/sqlite_backup.py \
 - [Phase 2B answer submission, parent marking, and feedback](docs/mvp1-integration/phase2b-answer-submission-marking.md)
 - [Phase 3A parent dashboard](docs/mvp1-integration/phase3a-parent-dashboard.md)
 - [Phase 3B discovery and backend implementation](docs/mvp1-integration/phase3b/)
+- [Phase 4A-2 CBC curriculum verification and acceptance](docs/mvp1-integration/phase4a/18-phase4a2-curriculum-verification-and-acceptance.md)
 
 - [Phase 2C discovery and implementation documents](docs/mvp1-integration/phase2c/)
 
