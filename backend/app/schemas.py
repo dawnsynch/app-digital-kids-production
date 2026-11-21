@@ -481,6 +481,32 @@ class LearningLessonResponse(BaseModel):
     practice_path: str
 
 
+LearningLibraryAction = Literal["open_lesson", "resume_practice", "view_submission", "view_feedback"]
+
+
+class LearningLibraryItem(BaseModel):
+    assessment_id: int
+    lesson_title: str
+    subject_id: str
+    subject: str
+    topic: str
+    grade: int
+    difficulty: str
+    generation_mode: Literal["general", "cbc_aligned"]
+    created_at: datetime
+    assessment_status: str
+    practice_status: str
+    feedback_available: bool
+    allowed_actions: list[LearningLibraryAction]
+    lesson_path: str
+    practice_path: str
+
+
+class LearningLibraryPage(BaseModel):
+    items: list[LearningLibraryItem]
+    next_cursor: str | None = None
+
+
 class LearnerPracticeQuestion(BaseModel):
     id: int
     question: str

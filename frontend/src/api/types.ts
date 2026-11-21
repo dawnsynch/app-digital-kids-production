@@ -245,6 +245,41 @@ export interface LearningLesson {
   practice_path: string
 }
 
+export type LearningLibraryAction = 'open_lesson' | 'resume_practice' | 'view_submission' | 'view_feedback'
+export type LearningLibraryStatus = LearnerPracticeAssessment['status']
+
+export interface LearningLibraryItem {
+  assessment_id: number
+  lesson_title: string
+  subject_id: string
+  subject: string
+  topic: string
+  grade: 5 | 6 | 7
+  difficulty: 'Easy' | 'Medium' | 'Hard'
+  generation_mode: LearningGenerationMode
+  created_at: string
+  assessment_status: LearningLibraryStatus
+  practice_status: LearningLibraryStatus
+  feedback_available: boolean
+  allowed_actions: LearningLibraryAction[]
+  lesson_path: string
+  practice_path: string
+}
+
+export interface LearningLibraryPage {
+  items: LearningLibraryItem[]
+  next_cursor: string | null
+}
+
+export interface LearningLibraryFilters {
+  subject?: string
+  topic?: string
+  status?: LearningLibraryStatus
+  order?: 'newest' | 'oldest'
+  cursor?: string
+  limit?: number
+}
+
 export interface LearnerPracticeQuestion {
   id: number
   question: string

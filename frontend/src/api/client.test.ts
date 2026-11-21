@@ -93,3 +93,14 @@ describe('ApiClient learner assignment contracts', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/learner/assignments/12/start', expect.objectContaining({ method: 'POST', body: JSON.stringify({ request_id: 'start_1234567890abcdef' }) }))
   })
 })
+
+describe('ApiClient learning library contract', () => {
+  it('uses token-derived filters and forwards cursor pagination without a learner id', async () => {
+    const client = new ApiClient('/api')
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    await client.learningLibrary({ subject: 'Mathematics', topic: 'fractions', status: 'ready', order: 'oldest', cursor: 'opaque', limit: 8 })
+    expect(fetchMock).toHaveBeenCalledWith('/api/revision/learner/lessons?subject=Mathematics&topic=fractions&status=ready&order=oldest&cursor=opaque&limit=8', expect.any(Object))
+    expect(fetchMock.mock.calls[0][0]).not.toContain('student_id')
+  })
+})

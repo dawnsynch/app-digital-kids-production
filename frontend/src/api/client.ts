@@ -16,6 +16,8 @@ import type {
   LearnerPracticeGenerateRequest,
   LearnerPracticeOptions,
   LearningLesson,
+  LearningLibraryFilters,
+  LearningLibraryPage,
   LearningPackageGenerateRequest,
   LearnerReleasedFeedback,
   LearnerSubmissionReceipt,
@@ -137,6 +139,16 @@ export class ApiClient {
     this.request<LearningLesson>('/revision/learner/lessons', { method: 'POST', body: payload })
   learningLesson = (assessmentId: number) =>
     this.request<LearningLesson>(`/revision/learner/lessons/${assessmentId}`)
+  learningLibrary = (filters: LearningLibraryFilters = {}, signal?: AbortSignal) => {
+    const query = new URLSearchParams()
+    if (filters.subject) query.set('subject', filters.subject)
+    if (filters.topic) query.set('topic', filters.topic)
+    if (filters.status) query.set('status', filters.status)
+    if (filters.order) query.set('order', filters.order)
+    if (filters.cursor) query.set('cursor', filters.cursor)
+    if (filters.limit) query.set('limit', String(filters.limit))
+    return this.request<LearningLibraryPage>(`/revision/learner/lessons${query.size ? `?${query}` : ''}`, { signal })
+  }
   learnerPracticeAssessment = (assessmentId: number) =>
     this.request<LearnerPracticeAssessment>(`/revision/learner/${assessmentId}`)
   submitLearnerAssessment = (assessmentId: number, requestId: string, answers: RevisionAnswer[]) =>

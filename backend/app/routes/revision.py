@@ -1,33 +1,48 @@
-import json
+import base64
 import hashlib
+import json
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import String, and_, cast, func, literal, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
 from ..access import ensure_assessment_access, ensure_student_access
 from ..config import get_settings
 from ..database import get_db
 from ..models import AssessmentAttempt, LearningInteraction, User
 from ..schemas import (
-    RevisionAnswersResponse,
-    RevisionGenerateRequest,
-    RevisionGenerateResponse,
+    AssessmentActionRequest,
     LearnerPracticeAssessment,
     LearnerPracticeGenerateRequest,
     LearnerPracticeOptions,
     LearningLessonResponse,
+    LearningLibraryPage,
     LearningPackageGenerateRequest,
+    RevisionAnswersResponse,
+    RevisionGenerateRequest,
+    RevisionGenerateResponse,
     RevisionSubmitRequest,
     RevisionSubmitResponse,
 )
 from ..security import get_current_user, require_learner, require_parent
-from ..services.openai_service import generate_revision_questions
 from ..services.cbc_curriculum import (
-    CBC_STRANDS, CBC_SUBJECTS, DIFFICULTIES, QUESTION_COUNTS, TERMS, options_for_grade,
-    subject_record_by_id, validate_cbc_configuration, verified_curriculum_context,
+    CBC_SUBJECTS,
+    DIFFICULTIES,
+    QUESTION_COUNTS,
+    TERMS,
+    options_for_grade,
+    subject_record_by_id,
+    validate_cbc_configuration,
+    verified_curriculum_context,
 )
-from ..services.learning_generation import generate_validated_learning_package, validate_topic
+from ..services.learning_generation import (
+    generate_validated_learning_package,
+    validate_topic,
+)
+from ..services.openai_service import generate_revision_questions
 from ..services.practice_generation import (
     CURRICULUM_CATALOG_VERSION,
     QUESTION_SCHEMA_VERSION,
@@ -37,7 +52,6 @@ from ..services.practice_generation import (
     generation_parts,
 )
 from .assessment_workflow import mark_parent_assessment, record_assessment_created
-from ..schemas import AssessmentActionRequest
 
 router = APIRouter(prefix="/revision", tags=["revision"])
 settings = get_settings()
@@ -203,6 +217,87 @@ def _learning_lesson_payload(attempt: AssessmentAttempt, interaction: LearningIn
     }
 
 
+LEARNING_LIBRARY_STATUSES = {
+    "ready", "submitted", "marking", "marking_failed", "needs_review", "marked", "released",
+}
+
+
+def _learning_library_actions(attempt: AssessmentAttempt) -> list[str]:
+    actions = ["open_lesson"]
+    if attempt.status == "ready":
+        actions.append("resume_practice")
+    elif attempt.status == "released" and attempt.released_at:
+        actions.append("view_feedback")
+    elif attempt.status in LEARNING_LIBRARY_STATUSES:
+        actions.append("view_submission")
+    return actions
+
+
+def _library_filter_signature(
+    subject: str | None, topic: str | None, assessment_status: str | None, order: str,
+) -> str:
+    filters = {"subject": subject or "", "topic": topic or "", "status": assessment_status or "", "order": order}
+    return hashlib.sha256(json.dumps(filters, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _encode_library_cursor(
+    created_at: datetime, interaction_id: int, order: str, filter_signature: str,
+) -> str:
+    payload = {
+        "v": 1, "created_at": created_at.isoformat(), "id": interaction_id,
+        "order": order, "filters": filter_signature,
+    }
+    return base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode().rstrip("=")
+
+
+def _decode_library_cursor(cursor: str, order: str, filter_signature: str) -> tuple[datetime, int]:
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode()).decode())
+        created_at = datetime.fromisoformat(payload["created_at"])
+        interaction_id = int(payload["id"])
+        if (
+            payload.get("v") != 1 or payload.get("order") != order
+            or payload.get("filters") != filter_signature or interaction_id < 1
+        ):
+            raise ValueError
+        return created_at, interaction_id
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError, UnicodeDecodeError):
+        raise HTTPException(status_code=422, detail="Invalid learning library cursor") from None
+
+
+def _learning_library_item(attempt: AssessmentAttempt, interaction: LearningInteraction) -> dict:
+    try:
+        content = json.loads(interaction.content_json or "{}")
+        generation_mode = content["generation_mode"]
+        subject_id = content["subject_id"]
+        lesson_title = content["lesson_title"]
+        if generation_mode not in {"general", "cbc_aligned"}:
+            raise ValueError
+        if not all(isinstance(value, str) and value for value in (subject_id, lesson_title)):
+            raise ValueError
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+        raise HTTPException(status_code=503, detail="Stored learning content is unavailable") from None
+    feedback_available = attempt.status == "released" and attempt.released_at is not None
+    return {
+        "assessment_id": attempt.id,
+        "lesson_title": lesson_title,
+        "subject_id": subject_id,
+        "subject": attempt.subject,
+        "topic": attempt.topic,
+        "grade": attempt.grade,
+        "difficulty": attempt.difficulty,
+        "generation_mode": generation_mode,
+        "created_at": interaction.created_at,
+        "assessment_status": attempt.status,
+        "practice_status": attempt.status,
+        "feedback_available": feedback_available,
+        "allowed_actions": _learning_library_actions(attempt),
+        "lesson_path": f"/learner/learn/{attempt.id}",
+        "practice_path": f"/learner/practice/{attempt.id}",
+    }
+
+
 @router.post("/learner/lessons", response_model=LearningLessonResponse)
 def generate_learner_lesson(
     payload: LearningPackageGenerateRequest,
@@ -298,13 +393,88 @@ def generate_learner_lesson(
     return _learning_lesson_payload(attempt, interaction)
 
 
+@router.get("/learner/lessons", response_model=LearningLibraryPage)
+def get_learner_lesson_library(
+    subject: str | None = Query(default=None, min_length=2, max_length=120),
+    topic: str | None = Query(default=None, min_length=2, max_length=120),
+    assessment_status: Literal[
+        "ready", "submitted", "marking", "marking_failed", "needs_review", "marked", "released",
+    ] | None = Query(default=None, alias="status"),
+    order: Literal["newest", "oldest"] = "newest",
+    cursor: str | None = Query(default=None, max_length=512),
+    limit: int = Query(default=8, ge=1, le=50),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_learner),
+):
+    student_id = current_user.student_id or 0
+    normalized_subject = subject.strip() if subject else None
+    normalized_topic = topic.strip() if topic else None
+    if subject is not None and (not normalized_subject or len(normalized_subject) < 2):
+        raise HTTPException(status_code=422, detail="Subject filter must contain at least 2 characters")
+    if topic is not None and (not normalized_topic or len(normalized_topic) < 2):
+        raise HTTPException(status_code=422, detail="Topic search must contain at least 2 characters")
+
+    linked_assessment = LearningInteraction.category == literal("assessment:") + cast(AssessmentAttempt.id, String)
+    query = (
+        select(LearningInteraction, AssessmentAttempt)
+        .join(AssessmentAttempt, linked_assessment)
+        .where(
+            LearningInteraction.student_id == student_id,
+            AssessmentAttempt.student_id == student_id,
+            LearningInteraction.module_name == "ai_learning",
+            AssessmentAttempt.status.in_(LEARNING_LIBRARY_STATUSES),
+        )
+    )
+    if normalized_subject:
+        query = query.where(AssessmentAttempt.subject == normalized_subject)
+    if normalized_topic:
+        query = query.where(func.lower(AssessmentAttempt.topic).contains(normalized_topic.lower(), autoescape=True))
+    if assessment_status:
+        query = query.where(AssessmentAttempt.status == assessment_status)
+
+    signature = _library_filter_signature(normalized_subject, normalized_topic, assessment_status, order)
+    if cursor:
+        cursor_time, cursor_id = _decode_library_cursor(cursor, order, signature)
+        if order == "newest":
+            query = query.where(or_(
+                LearningInteraction.created_at < cursor_time,
+                and_(LearningInteraction.created_at == cursor_time, LearningInteraction.id < cursor_id),
+            ))
+        else:
+            query = query.where(or_(
+                LearningInteraction.created_at > cursor_time,
+                and_(LearningInteraction.created_at == cursor_time, LearningInteraction.id > cursor_id),
+            ))
+
+    ordering = (
+        (LearningInteraction.created_at.desc(), LearningInteraction.id.desc())
+        if order == "newest"
+        else (LearningInteraction.created_at.asc(), LearningInteraction.id.asc())
+    )
+    rows = db.execute(query.order_by(*ordering).limit(limit + 1)).all()
+    visible = rows[:limit]
+    next_cursor = None
+    if len(rows) > limit and visible:
+        last_interaction = visible[-1][0]
+        next_cursor = _encode_library_cursor(last_interaction.created_at, last_interaction.id, order, signature)
+    return {
+        "items": [_learning_library_item(attempt, interaction) for interaction, attempt in visible],
+        "next_cursor": next_cursor,
+    }
+
+
 @router.get("/learner/lessons/{assessment_id}", response_model=LearningLessonResponse)
 def get_learner_lesson(
     assessment_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_learner),
 ):
-    attempt = ensure_assessment_access(db, current_user, assessment_id)
+    attempt = db.scalar(select(AssessmentAttempt).where(
+        AssessmentAttempt.id == assessment_id,
+        AssessmentAttempt.student_id == (current_user.student_id or 0),
+    ))
+    if attempt is None:
+        raise HTTPException(status_code=404, detail="Learning lesson not found")
     interaction = _lesson_interaction(db, attempt.student_id, assessment_id)
     if interaction is None:
         raise HTTPException(status_code=404, detail="Learning lesson not found")

@@ -25,7 +25,9 @@ export default function Sidebar({ active, onSelect, open, onClose, learnerMode }
   const [message, setMessage] = useState('')
   const [reply, setReply] = useState(KITO_REPLIES[0])
 
-  const main = NAV_ITEMS.filter((item) => item.group === 'main' && (item.id !== 'assignments' || learnerMode))
+  const main = NAV_ITEMS.filter((item) => item.group === 'main'
+    && (item.id !== 'assignments' || learnerMode)
+    && (item.id !== 'library' || learnerMode))
   const utility = NAV_ITEMS.filter((item) => item.group === 'utility')
 
   const renderLink = (item: (typeof NAV_ITEMS)[number]) => {

@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -169,3 +170,133 @@ def test_lesson_validator_rejects_malformed_and_duplicate_questions():
             generation_mode="general", grade=5, subject_id="mathematics", topic="Addition",
             difficulty="Easy", count=5, generator=generator,
         )
+
+
+def test_learning_library_is_learner_owned_parent_denied_and_answer_safe(client: TestClient):
+    parent, _, learner = _learner(client)
+    learner_headers = _headers(learner["access_token"])
+    lesson = client.post(
+        "/revision/learner/lessons", json=_general_payload("library_owner_123456"), headers=learner_headers,
+    ).json()
+
+    response = client.get("/revision/learner/lessons", headers=learner_headers)
+    assert response.status_code == 200
+    assert response.json()["next_cursor"] is None
+    assert response.json()["items"][0] == {
+        "assessment_id": lesson["assessment_id"],
+        "lesson_title": lesson["lesson_title"],
+        "subject_id": "mathematics",
+        "subject": "Mathematics",
+        "topic": "Equivalent fractions",
+        "grade": 5,
+        "difficulty": "Medium",
+        "generation_mode": "general",
+        "created_at": response.json()["items"][0]["created_at"],
+        "assessment_status": "ready",
+        "practice_status": "ready",
+        "feedback_available": False,
+        "allowed_actions": ["open_lesson", "resume_practice"],
+        "lesson_path": f"/learner/learn/{lesson['assessment_id']}",
+        "practice_path": f"/learner/practice/{lesson['assessment_id']}",
+    }
+    assert "expected_answer" not in json.dumps(response.json()).lower()
+    assert client.get("/revision/learner/lessons", headers=_headers(parent["access_token"])).status_code == 403
+
+    parent_headers = _headers(parent["access_token"])
+    sibling = client.post("/students", json={"name": "Learning Sibling", "grade": 5}, headers=parent_headers).json()
+    client.post(
+        f"/students/{sibling['id']}/learner-pin",
+        json={"parent_password": "password123", "pin": "135790"}, headers=parent_headers,
+    )
+    sibling_handoff = client.post(f"/students/{sibling['id']}/learner-handoff", headers=parent_headers).json()
+    sibling_token = client.post(
+        "/auth/learner/redeem", json={"challenge": sibling_handoff["challenge"], "pin": "135790"},
+    ).json()["access_token"]
+    sibling_headers = _headers(sibling_token)
+    assert client.get("/revision/learner/lessons", headers=sibling_headers).json() == {"items": [], "next_cursor": None}
+    assert client.get(f"/revision/learner/lessons/{lesson['assessment_id']}", headers=sibling_headers).status_code == 404
+
+    _, _, other_learner = _learner(client)
+    other_headers = _headers(other_learner["access_token"])
+    assert client.get("/revision/learner/lessons", headers=other_headers).json() == {"items": [], "next_cursor": None}
+    concealed = client.get(f"/revision/learner/lessons/{lesson['assessment_id']}", headers=other_headers)
+    assert concealed.status_code == 404
+
+
+def test_learning_library_filters_ordering_cursor_and_lifecycle_actions(client: TestClient):
+    _, _, learner = _learner(client)
+    headers = _headers(learner["access_token"])
+    topics = ["Equivalent fractions", "Decimal fractions", "Area of rectangles"]
+    assessment_ids = []
+    for index, topic in enumerate(topics):
+        response = client.post(
+            "/revision/learner/lessons",
+            json={**_general_payload(f"library_page_{index}_123456"), "topic": topic},
+            headers=headers,
+        )
+        assert response.status_code == 200
+        assessment_ids.append(response.json()["assessment_id"])
+
+    with SessionLocal() as db:
+        base = datetime(2026, 11, 21, 10, tzinfo=UTC)
+        for index, assessment_id in enumerate(assessment_ids):
+            interaction = db.scalar(select(LearningInteraction).where(
+                LearningInteraction.category == f"assessment:{assessment_id}",
+            ))
+            assert interaction is not None
+            interaction.created_at = base + timedelta(minutes=index)
+        released = db.get(AssessmentAttempt, assessment_ids[0])
+        submitted = db.get(AssessmentAttempt, assessment_ids[1])
+        assert released is not None and submitted is not None
+        released.status = "released"
+        released.released_at = base
+        submitted.status = "submitted"
+        submitted.submitted_at = base + timedelta(minutes=1)
+        db.commit()
+
+    first = client.get("/revision/learner/lessons", params={"limit": 1}, headers=headers)
+    assert first.status_code == 200
+    assert first.json()["items"][0]["topic"] == "Area of rectangles"
+    assert first.json()["next_cursor"]
+    second = client.get(
+        "/revision/learner/lessons", params={"limit": 1, "cursor": first.json()["next_cursor"]}, headers=headers,
+    )
+    assert second.json()["items"][0]["topic"] == "Decimal fractions"
+    assert second.json()["items"][0]["allowed_actions"] == ["open_lesson", "view_submission"]
+
+    released_page = client.get(
+        "/revision/learner/lessons", params={"status": "released"}, headers=headers,
+    ).json()
+    assert released_page["items"][0]["feedback_available"] is True
+    assert released_page["items"][0]["allowed_actions"] == ["open_lesson", "view_feedback"]
+    assert len(client.get("/revision/learner/lessons", params={"topic": "fractions"}, headers=headers).json()["items"]) == 2
+    assert client.get("/revision/learner/lessons", params={"subject": "English"}, headers=headers).json()["items"] == []
+    assert client.get("/revision/learner/lessons", params={"cursor": "invalid"}, headers=headers).status_code == 422
+    assert client.get("/revision/learner/lessons", params={"status": "created"}, headers=headers).status_code == 422
+    mismatched = client.get(
+        "/revision/learner/lessons",
+        params={"limit": 1, "cursor": first.json()["next_cursor"], "topic": "fractions"},
+        headers=headers,
+    )
+    assert mismatched.status_code == 422
+
+
+def test_reopening_library_lesson_does_not_generate_or_create_assessment(client: TestClient, monkeypatch):
+    _, _, learner = _learner(client)
+    headers = _headers(learner["access_token"])
+    lesson = client.post(
+        "/revision/learner/lessons", json=_general_payload("library_reopen_123456"), headers=headers,
+    ).json()
+    with SessionLocal() as db:
+        before = db.scalar(select(func.count(AssessmentAttempt.id)))
+    monkeypatch.setattr(
+        "backend.app.routes.revision.generate_validated_learning_package",
+        lambda **_kwargs: (_ for _ in ()).throw(AssertionError("generation must not run")),
+    )
+    reopened = client.get(f"/revision/learner/lessons/{lesson['assessment_id']}", headers=headers)
+    assert reopened.status_code == 200 and reopened.json() == lesson
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count(AssessmentAttempt.id))) == before
+
+    assert client.post("/auth/learner/logout", headers=headers).status_code == 204
+    assert client.get("/revision/learner/lessons", headers=headers).status_code == 401

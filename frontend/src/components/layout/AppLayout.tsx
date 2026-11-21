@@ -21,7 +21,9 @@ export default function AppLayout() {
   const [navOpen, setNavOpen] = useState(false)
 
   const activePath = location.pathname.replace(/^\/learner/, '') || '/'
-  const active = activePath.startsWith('/learn')
+  const active = activePath.startsWith('/my-learning')
+    ? 'library'
+    : activePath.startsWith('/learn')
     ? 'learn'
     : activePath.startsWith('/practice')
       ? 'practice'
@@ -60,7 +62,11 @@ export default function AppLayout() {
       return
     }
     if (id === 'learn') {
-      navigate('/learn')
+      navigate(user?.role === 'learner' ? '/learner/my-learning' : '/learn')
+      return
+    }
+    if (id === 'library' && user?.role === 'learner') {
+      navigate('/learner/my-learning')
       return
     }
     if (id === 'practice') {
@@ -131,7 +137,7 @@ export default function AppLayout() {
         </main>
       </div>
 
-      <MobileBottomNav active={active} onSelect={select} />
+      <MobileBottomNav active={active === 'library' ? 'learn' : active} onSelect={select} />
     </div>
   )
 }

@@ -31,6 +31,7 @@ import ParentAssignmentDetailPage from './pages/ParentAssignmentDetailPage'
 import LearnerAssignmentsPage from './pages/LearnerAssignmentsPage'
 import LearnerAssignmentDetailPage from './pages/LearnerAssignmentDetailPage'
 import LearningLessonPage from './pages/LearningLessonPage'
+import LearningLibraryPage from './pages/LearningLibraryPage'
 
 export default function App() {
   return (
@@ -64,6 +65,7 @@ export default function App() {
             <Route path="/learner/practice" element={<PracticePage />} />
             <Route path="/learner/practice/:assessmentId" element={<PracticeQuestionPage />} />
             <Route path="/learner/learn/:assessmentId" element={<LearningLessonPage />} />
+            <Route path="/learner/my-learning" element={<LearningLibraryPage />} />
             <Route path="/learner/assignments" element={<LearnerAssignmentsPage />} />
             <Route path="/learner/assignments/:assignmentId" element={<LearnerAssignmentDetailPage />} />
             <Route path="/learner/subjects" element={<ChooseSubjectsPage />} />

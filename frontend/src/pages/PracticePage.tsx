@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { ArrowRightIcon, CalendarIcon, GradeIcon, MathGridIcon, PieIcon, ShieldCheckIcon } from '../components/icons/Icons'
@@ -34,6 +34,7 @@ export default function PracticePage() {
   const [subStrandId, setSubStrandId] = useState('')
   const [learningLoading, setLearningLoading] = useState(false)
   const [learningError, setLearningError] = useState('')
+  const topicEdited = useRef(false)
   const requestedSubjectId = searchParams.get('subjectId')
   const requestedSubject = searchParams.get('subject')
   const requestedStrand = searchParams.get('strand')
@@ -61,7 +62,7 @@ export default function PracticePage() {
     const selected = options.subjects.find((item) => item.name === subject)
     const selectedStrand = selected?.strand_options.find((item) => item.name === strand)
     setSubStrandId(selectedStrand?.sub_strands[0]?.id || '')
-    setTopic(requestedStrand || strand || 'Fractions')
+    if (!topicEdited.current) setTopic(requestedStrand || strand || 'Fractions')
     setQuestions(options.question_counts.includes(10) ? 10 : options.question_counts[0])
   }, [options, requestedStrand, requestedSubject, requestedSubjectId])
 
@@ -180,7 +181,7 @@ export default function PracticePage() {
         <button type="button" role="radio" aria-checked={generationMode === 'general'} className={generationMode === 'general' ? 'is-active' : ''} onClick={() => { setGenerationMode('general'); setLearningError('') }}><strong>General AI Learning</strong><span>Learn a safe, bounded topic without an official curriculum claim.</span></button>
         <button type="button" role="radio" aria-checked={generationMode === 'cbc_aligned'} className={generationMode === 'cbc_aligned' ? 'is-active' : ''} onClick={() => { setGenerationMode('cbc_aligned'); setLearningError('') }}><strong>CBC-Aligned Learning</strong><span>Use available source-verified curriculum hierarchy and provenance.</span></button>
       </div>
-      {generationMode === 'general' ? <div className="learning-setup__inputs"><label>Educational topic<input value={topic} maxLength={120} onChange={(event) => setTopic(event.target.value)} placeholder="For example: Equivalent fractions" /></label><label>Learning goal <span>(optional)</span><input value={learningObjective} maxLength={240} onChange={(event) => setLearningObjective(event.target.value)} placeholder="What would you like to understand?" /></label></div> : <div className="learning-setup__inputs"><label>Verified sub-strand<select value={subStrandId} onChange={(event) => setSubStrandId(event.target.value)} disabled={!cbcAvailable}><option value="">Select a verified topic</option>{selectedStrandOption?.sub_strands.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>{!cbcAvailable ? <p className="learning-setup__limitation">No verified CBC mapping is available for this selection. General AI Learning remains available.</p> : <p className="learning-setup__provenance">Source provenance will be attached. Pending specialist approval is not presented as official approval.</p>}</div>}
+      {generationMode === 'general' ? <div className="learning-setup__inputs"><label>Educational topic<input value={topic} maxLength={120} onChange={(event) => { topicEdited.current = true; setTopic(event.target.value) }} placeholder="For example: Equivalent fractions" /></label><label>Learning goal <span>(optional)</span><input value={learningObjective} maxLength={240} onChange={(event) => setLearningObjective(event.target.value)} placeholder="What would you like to understand?" /></label></div> : <div className="learning-setup__inputs"><label>Verified sub-strand<select value={subStrandId} onChange={(event) => setSubStrandId(event.target.value)} disabled={!cbcAvailable}><option value="">Select a verified topic</option>{selectedStrandOption?.sub_strands.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>{!cbcAvailable ? <p className="learning-setup__limitation">No verified CBC mapping is available for this selection. General AI Learning remains available.</p> : <p className="learning-setup__provenance">Source provenance will be attached. Pending specialist approval is not presented as official approval.</p>}</div>}
     </section> : null}
     <div className="practice__grid" aria-busy={loading}>
       <section className="practice__setup">{fields.map((field) => <SetupFieldRow key={field.id} field={field} value={values[field.id] || field.defaultValue} onChange={(value) => updateValue(field.id, value)} />)}</section>

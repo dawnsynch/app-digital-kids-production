@@ -36,7 +36,7 @@ describe('LearningLessonPage', () => {
     expect(screen.getByText('General AI Learning')).toBeVisible()
     expect(screen.getByText(/not presented as officially KICD-approved/i)).toBeVisible()
     expect(screen.queryByText(/expected_answer/i)).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Start Practice' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open Practice' }))
     expect(await screen.findByRole('heading', { name: 'Secure Practice Player' })).toBeVisible()
   })
 
