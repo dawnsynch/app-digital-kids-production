@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -436,6 +436,49 @@ class LearnerPracticeGenerateRequest(BaseModel):
     question_count: int = Field(default=5, ge=1, le=10)
 
     model_config = {"extra": "forbid"}
+
+
+class LearningPackageGenerateRequest(BaseModel):
+    request_id: str = Field(..., min_length=16, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    generation_mode: Literal["general", "cbc_aligned"]
+    term: int = Field(default=1, ge=1, le=3)
+    subject_id: str = Field(..., min_length=2, max_length=80, pattern=r"^[a-z0-9-]+$")
+    topic: str = Field(..., min_length=2, max_length=120)
+    difficulty: Literal["Easy", "Medium", "Hard"] = "Medium"
+    question_count: int = Field(default=5)
+    learning_objective: str | None = Field(default=None, max_length=240)
+    strand_id: str | None = Field(default=None, max_length=120)
+    sub_strand_id: str | None = Field(default=None, max_length=160)
+    objective_id: str | None = Field(default=None, max_length=200)
+    language: Literal["English", "Kiswahili"] = "English"
+
+    model_config = {"extra": "forbid"}
+
+
+class LearningWorkedExample(BaseModel):
+    title: str
+    problem: str
+    steps: list[str]
+    solution: str
+
+
+class LearningLessonResponse(BaseModel):
+    assessment_id: int
+    generation_mode: Literal["general", "cbc_aligned"]
+    grade: int
+    term: int
+    subject_id: str
+    subject: str
+    topic: str
+    difficulty: str
+    lesson_title: str
+    objectives: list[str]
+    explanation: str
+    key_concepts: list[str]
+    worked_examples: list[LearningWorkedExample]
+    curriculum_provenance: dict[str, Any] | None = None
+    questions: list["LearnerPracticeQuestion"]
+    practice_path: str
 
 
 class LearnerPracticeQuestion(BaseModel):

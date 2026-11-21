@@ -192,6 +192,51 @@ def _subject_record(grade: int, subject: str) -> dict[str, Any] | None:
     return next((item for item in CURRICULUM_CATALOG.get(grade, []) if item["name"] == subject), None)
 
 
+def subject_record_by_id(grade: int, subject_id: str) -> dict[str, Any]:
+    subject = next((item for item in CURRICULUM_CATALOG.get(grade, []) if item["id"] == subject_id), None)
+    if subject is None:
+        raise HTTPException(status_code=400, detail="Subject is not supported for the learner's grade")
+    return deepcopy(subject)
+
+
+def verified_curriculum_context(
+    *, grade: int, subject_id: str, strand_id: str, sub_strand_id: str, objective_id: str | None = None,
+) -> dict[str, Any]:
+    subject = subject_record_by_id(grade, subject_id)
+    strand = next((item for item in subject["strands"] if item["id"] == strand_id), None)
+    if strand is None or strand.get("verification_status") != "source_verified":
+        raise HTTPException(
+            status_code=409,
+            detail="This CBC mapping is not verified. Choose General AI Learning or another verified topic.",
+        )
+    sub_strand = next((item for item in strand["sub_strands"] if item["id"] == sub_strand_id), None)
+    if sub_strand is None or sub_strand.get("verification_status") != "source_verified":
+        raise HTTPException(
+            status_code=409,
+            detail="This CBC sub-strand is not verified. Choose General AI Learning or another verified topic.",
+        )
+    objective = None
+    if objective_id:
+        objective = next((item for item in sub_strand["objectives"] if item["id"] == objective_id), None)
+        if objective is None or not str(objective.get("verification_status", "")).startswith("source_verified"):
+            raise HTTPException(status_code=409, detail="This CBC learning outcome is not source-verified")
+    return {
+        "catalog_version": CATALOG_VERSION,
+        "grade": grade,
+        "subject_id": subject["id"],
+        "subject": subject["name"],
+        "strand_id": strand["id"],
+        "strand": strand["name"],
+        "sub_strand_id": sub_strand["id"],
+        "sub_strand": sub_strand["name"],
+        "objective_id": objective["id"] if objective else None,
+        "learning_outcome": objective["learning_outcome"] if objective else None,
+        "approval_status": "pending_specialist_review" if objective else "hierarchy_source_verified",
+        "officially_approved": False,
+        "source": deepcopy(strand["source"]),
+    }
+
+
 def _accepted_strands(grade: int, subject: str) -> set[str]:
     record = _subject_record(grade, subject)
     verified = {item["name"] for item in (record or {}).get("strands", [])}

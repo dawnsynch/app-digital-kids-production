@@ -1,4 +1,5 @@
 import json
+import hashlib
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -7,7 +8,7 @@ from sqlalchemy.orm import Session
 from ..access import ensure_assessment_access, ensure_student_access
 from ..config import get_settings
 from ..database import get_db
-from ..models import AssessmentAttempt, User
+from ..models import AssessmentAttempt, LearningInteraction, User
 from ..schemas import (
     RevisionAnswersResponse,
     RevisionGenerateRequest,
@@ -15,12 +16,18 @@ from ..schemas import (
     LearnerPracticeAssessment,
     LearnerPracticeGenerateRequest,
     LearnerPracticeOptions,
+    LearningLessonResponse,
+    LearningPackageGenerateRequest,
     RevisionSubmitRequest,
     RevisionSubmitResponse,
 )
 from ..security import get_current_user, require_learner, require_parent
 from ..services.openai_service import generate_revision_questions
-from ..services.cbc_curriculum import CBC_STRANDS, CBC_SUBJECTS, DIFFICULTIES, QUESTION_COUNTS, TERMS, options_for_grade, validate_cbc_configuration
+from ..services.cbc_curriculum import (
+    CBC_STRANDS, CBC_SUBJECTS, DIFFICULTIES, QUESTION_COUNTS, TERMS, options_for_grade,
+    subject_record_by_id, validate_cbc_configuration, verified_curriculum_context,
+)
+from ..services.learning_generation import generate_validated_learning_package, validate_topic
 from ..services.practice_generation import (
     CURRICULUM_CATALOG_VERSION,
     QUESTION_SCHEMA_VERSION,
@@ -163,6 +170,145 @@ def _learner_assessment_payload(attempt: AssessmentAttempt) -> dict:
         "answers": json.loads(attempt.student_answers_json) if attempt.student_answers_json else None,
         "submitted_at": attempt.submitted_at,
     }
+
+
+def _lesson_interaction(db: Session, student_id: int, assessment_id: int) -> LearningInteraction | None:
+    return db.scalar(select(LearningInteraction).where(
+        LearningInteraction.student_id == student_id,
+        LearningInteraction.module_name == "ai_learning",
+        LearningInteraction.category == f"assessment:{assessment_id}",
+    ))
+
+
+def _learning_lesson_payload(attempt: AssessmentAttempt, interaction: LearningInteraction) -> dict:
+    content = json.loads(interaction.content_json or "{}")
+    safe_assessment = _learner_assessment_payload(attempt)
+    return {
+        "assessment_id": attempt.id,
+        "generation_mode": content["generation_mode"],
+        "grade": attempt.grade,
+        "term": attempt.term,
+        "subject_id": content["subject_id"],
+        "subject": attempt.subject,
+        "topic": attempt.topic,
+        "difficulty": attempt.difficulty,
+        "lesson_title": content["lesson_title"],
+        "objectives": content["objectives"],
+        "explanation": content["explanation"],
+        "key_concepts": content["key_concepts"],
+        "worked_examples": content["worked_examples"],
+        "curriculum_provenance": content.get("curriculum_provenance"),
+        "questions": safe_assessment["questions"],
+        "practice_path": f"/learner/practice/{attempt.id}",
+    }
+
+
+@router.post("/learner/lessons", response_model=LearningLessonResponse)
+def generate_learner_lesson(
+    payload: LearningPackageGenerateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_learner),
+):
+    student = ensure_student_access(db, current_user, current_user.student_id or 0)
+    request_data = payload.model_dump()
+    fingerprint = hashlib.sha256(json.dumps(request_data, sort_keys=True).encode()).hexdigest()
+    existing = db.scalar(select(AssessmentAttempt).where(AssessmentAttempt.request_id == payload.request_id))
+    if existing:
+        if existing.student_id != student.id:
+            raise HTTPException(status_code=409, detail="Request identifier is already in use")
+        metadata = json.loads(existing.generation_metadata_json or "{}")
+        if metadata.get("request_fingerprint") != fingerprint:
+            raise HTTPException(status_code=409, detail="Request identifier was already used with different learning options")
+        interaction = _lesson_interaction(db, student.id, existing.id)
+        if existing.status == "created" or interaction is None:
+            raise HTTPException(status_code=409, detail="This learning package is already being prepared")
+        return _learning_lesson_payload(existing, interaction)
+
+    subject = subject_record_by_id(student.grade, payload.subject_id)
+    topic = validate_topic(payload.topic)
+    curriculum_context = None
+    if payload.generation_mode == "cbc_aligned":
+        if not payload.strand_id or not payload.sub_strand_id:
+            raise HTTPException(status_code=400, detail="CBC-aligned learning requires a verified strand and sub-strand")
+        curriculum_context = verified_curriculum_context(
+            grade=student.grade, subject_id=payload.subject_id, strand_id=payload.strand_id,
+            sub_strand_id=payload.sub_strand_id, objective_id=payload.objective_id,
+        )
+        topic = curriculum_context["sub_strand"]
+    try:
+        enforce_generation_quota(db, student.id, settings)
+    except QuestionGenerationError:
+        raise HTTPException(status_code=429, detail="Learning generation limit reached. Please try again later.") from None
+
+    attempt = AssessmentAttempt(
+        student_id=student.id, grade=student.grade, term=payload.term, subject=subject["name"], topic=topic,
+        difficulty=payload.difficulty, question_count=payload.question_count, questions_json="[]",
+        request_id=payload.request_id, status="created",
+        generation_metadata_json=json.dumps({"request_fingerprint": fingerprint, "generation_mode": payload.generation_mode}),
+    )
+    db.add(attempt)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="This learning package is already being prepared") from None
+
+    try:
+        generated = generate_validated_learning_package(
+            generation_mode=payload.generation_mode, grade=student.grade, subject_id=payload.subject_id,
+            topic=payload.topic, difficulty=payload.difficulty, count=payload.question_count,
+            learning_objective=payload.learning_objective, strand_id=payload.strand_id,
+            sub_strand_id=payload.sub_strand_id, objective_id=payload.objective_id, language=payload.language,
+            settings_override=settings,
+        )
+    except HTTPException:
+        db.delete(attempt)
+        db.commit()
+        raise
+    except Exception:
+        db.delete(attempt)
+        db.commit()
+        raise HTTPException(status_code=503, detail="Learning content could not be generated safely. Please try again.") from None
+
+    metadata = {**generated.metadata, "request_fingerprint": fingerprint}
+    attempt.subject = generated.subject["name"]
+    attempt.topic = generated.topic
+    attempt.questions_json = json.dumps(generated.questions, ensure_ascii=False)
+    attempt.question_schema_version = QUESTION_SCHEMA_VERSION
+    attempt.curriculum_catalog_version = CURRICULUM_CATALOG_VERSION if generated.curriculum_context else None
+    attempt.curriculum_objective_id = (generated.curriculum_context or {}).get("objective_id")
+    attempt.generation_metadata_json = json.dumps(metadata)
+    attempt.quality_status = "accepted"
+    attempt.generated_at = datetime.now(timezone.utc)
+    attempt.status = "ready"
+    content = {
+        "generation_mode": payload.generation_mode, "subject_id": generated.subject["id"],
+        **generated.lesson, "curriculum_provenance": generated.curriculum_context,
+    }
+    interaction = LearningInteraction(
+        student_id=student.id, user_id=current_user.id, module_name="ai_learning",
+        category=f"assessment:{attempt.id}", topic=generated.topic, title=generated.lesson["lesson_title"],
+        content_json=json.dumps(content, ensure_ascii=False),
+        assignment_json=json.dumps({"assessment_id": attempt.id}), status="generated",
+    )
+    db.add(interaction)
+    record_assessment_created(db, attempt, current_user)
+    db.commit()
+    db.refresh(attempt)
+    return _learning_lesson_payload(attempt, interaction)
+
+
+@router.get("/learner/lessons/{assessment_id}", response_model=LearningLessonResponse)
+def get_learner_lesson(
+    assessment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_learner),
+):
+    attempt = ensure_assessment_access(db, current_user, assessment_id)
+    interaction = _lesson_interaction(db, attempt.student_id, assessment_id)
+    if interaction is None:
+        raise HTTPException(status_code=404, detail="Learning lesson not found")
+    return _learning_lesson_payload(attempt, interaction)
 
 
 @router.post("/learner/generate", response_model=LearnerPracticeAssessment)

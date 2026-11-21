@@ -76,9 +76,11 @@ def _validate_simple_math(question: GeneratedQuestion, subject: str) -> None:
         raise QuestionGenerationError("contradictory_answer")
 
 
-def _metadata(provider_metadata: dict[str, Any], attempts: int, settings: Settings) -> dict[str, Any]:
+def generation_metadata(
+    provider_metadata: dict[str, Any], attempts: int, settings: Settings, generator_version: str = PROMPT_VERSION,
+) -> dict[str, Any]:
     result: dict[str, Any] = {
-        "generator_version": PROMPT_VERSION,
+        "generator_version": generator_version,
         "question_schema_version": QUESTION_SCHEMA_VERSION,
         "curriculum_catalog_version": CURRICULUM_CATALOG_VERSION,
         "provider": provider_metadata.get("provider", "unknown"),
@@ -137,6 +139,10 @@ def _validate_payload(payload: Any, *, count: int, subject: str, settings: Setti
     return validated
 
 
+def validate_generated_questions(payload: Any, *, count: int, subject: str, settings: Settings) -> list[dict[str, Any]]:
+    return _validate_payload(payload, count=count, subject=subject, settings=settings)
+
+
 def generate_validated_questions(*, grade: int, term: int, subject: str, strand: str, difficulty: str, count: int, generator: Callable[..., Any] | None = None, settings_override: Settings | None = None, allowed_question_counts: list[int] | None = None) -> GenerationResult:
     config = settings_override or get_settings()
     validate_cbc_configuration(grade=grade, term=term, subject=subject, strand=strand, difficulty=difficulty, question_count=count, max_questions=config.max_questions_per_request, allowed_question_counts=allowed_question_counts)
@@ -146,7 +152,10 @@ def generate_validated_questions(*, grade: int, term: int, subject: str, strand:
         raw = provider(grade=grade, term=term, subject=subject, topic=strand, difficulty=difficulty, count=count)
         payload, provider_metadata = (raw.payload, raw.metadata) if isinstance(raw, ProviderQuestionGeneration) else (raw, {})
         try:
-            return GenerationResult(_validate_payload(payload, count=count, subject=subject, settings=config), _metadata(provider_metadata, attempt, config))
+            return GenerationResult(
+                _validate_payload(payload, count=count, subject=subject, settings=config),
+                generation_metadata(provider_metadata, attempt, config),
+            )
         except QuestionGenerationError as exc:
             last_error = exc
     assert last_error is not None

@@ -202,6 +202,49 @@ export interface LearnerPracticeGenerateRequest {
   question_count: number
 }
 
+export type LearningGenerationMode = 'general' | 'cbc_aligned'
+
+export interface LearningPackageGenerateRequest {
+  request_id: string
+  generation_mode: LearningGenerationMode
+  term: 1 | 2 | 3
+  subject_id: string
+  topic: string
+  difficulty: 'Easy' | 'Medium' | 'Hard'
+  question_count: number
+  learning_objective?: string | null
+  strand_id?: string | null
+  sub_strand_id?: string | null
+  objective_id?: string | null
+  language: 'English' | 'Kiswahili'
+}
+
+export interface LearningWorkedExample {
+  title: string
+  problem: string
+  steps: string[]
+  solution: string
+}
+
+export interface LearningLesson {
+  assessment_id: number
+  generation_mode: LearningGenerationMode
+  grade: 5 | 6 | 7
+  term: 1 | 2 | 3
+  subject_id: string
+  subject: string
+  topic: string
+  difficulty: 'Easy' | 'Medium' | 'Hard'
+  lesson_title: string
+  objectives: string[]
+  explanation: string
+  key_concepts: string[]
+  worked_examples: LearningWorkedExample[]
+  curriculum_provenance: Record<string, unknown> | null
+  questions: LearnerPracticeQuestion[]
+  practice_path: string
+}
+
 export interface LearnerPracticeQuestion {
   id: number
   question: string

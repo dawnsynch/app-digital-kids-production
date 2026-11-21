@@ -51,6 +51,30 @@ async function authenticateThroughUi(page: Page, label = 'Practice Parent') {
 }
 
 test.describe('Phase 2A CBC practice', () => {
+  test('learner generates a general lesson, reads it and enters the existing Practice player', async ({ page }, testInfo) => {
+    await authenticateThroughUi(page, 'AI Learning Parent')
+    const nav = testInfo.project.name === 'mobile-chrome' ? page.locator('.bottomnav') : page.locator('.sidebar')
+    await nav.getByRole('button', { name: 'Practice', exact: true }).click()
+    await expect(page.getByText('Practice Learner · Grade 5 verified learner practice')).toBeVisible()
+    await expect(page.getByRole('radio', { name: /General AI Learning/ })).toHaveAttribute('aria-checked', 'true')
+    await page.getByLabel('Choose your subject').selectOption('Mathematics')
+    await page.getByLabel('Educational topic').fill('Equivalent fractions')
+    await page.getByLabel(/Learning goal/).fill('Explain equivalent fractions with simple examples')
+    await page.getByRole('radio', { name: '5 Questions', exact: true }).click()
+    await page.getByRole('button', { name: /Learn This Topic/ }).click()
+    await expect(page).toHaveURL(/\/learner\/learn\/\d+$/)
+    await expect(page.getByRole('heading', { name: 'Learning Equivalent fractions' })).toBeVisible()
+    await expect(page.getByText(/not presented as officially KICD-approved/i)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Worked examples' })).toBeVisible()
+    await expect(page.getByText(/expected_answer/i)).toHaveCount(0)
+    if (process.env.CAPTURE_PHASE4A3_SCREENSHOTS === 'true') {
+      await page.screenshot({ path: `/tmp/digital-kids-phase4a3-${testInfo.project.name}.png`, fullPage: true })
+    }
+    await page.getByRole('button', { name: 'Start Practice' }).click()
+    await expect(page).toHaveURL(/\/learner\/practice\/\d+$/)
+    await expect(page.getByRole('heading', { name: 'Question 1 of 5' })).toBeVisible()
+  })
+
   test('authenticated learner configures real mock-backed questions and retains drafts', async ({ page }, testInfo) => {
     await authenticateThroughUi(page)
     const nav = testInfo.project.name === 'mobile-chrome' ? page.locator('.bottomnav') : page.locator('.sidebar')

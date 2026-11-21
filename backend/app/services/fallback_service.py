@@ -17,6 +17,29 @@ def mock_revision_questions(grade: int, term: int, subject: str, topic: str, dif
     return {"questions": questions}
 
 
+def mock_learning_package(grade: int, subject: str, topic: str, difficulty: str, count: int) -> dict:
+    questions = mock_revision_questions(grade, 1, subject, topic, difficulty, count)["questions"]
+    return {
+        "lesson_title": f"Learning {topic}",
+        "objectives": [
+            f"Explain the main idea of {topic} in your own words.",
+            f"Use {topic} in a simple example.",
+        ],
+        "explanation": (
+            f"{topic} is an important part of {subject}. Start by identifying the main idea, "
+            "then connect it to something familiar. Work through one step at a time and check each step."
+        ),
+        "key_concepts": [f"The meaning of {topic}", "A clear step-by-step method", "Checking an answer"],
+        "worked_examples": [{
+            "title": "A guided example",
+            "problem": f"Show how you would explain one simple example of {topic}.",
+            "steps": ["Identify what the example asks.", "Apply the main idea.", "Check that the explanation is clear."],
+            "solution": f"A correct example clearly applies the main idea of {topic} and explains why it works.",
+        }],
+        "questions": questions,
+    }
+
+
 def mock_marking(questions: list[dict], answers: list[dict]) -> dict:
     answer_map = {item["question_id"]: item["answer"] for item in answers}
     marked = []

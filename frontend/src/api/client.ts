@@ -15,6 +15,8 @@ import type {
   LearnerPracticeAssessment,
   LearnerPracticeGenerateRequest,
   LearnerPracticeOptions,
+  LearningLesson,
+  LearningPackageGenerateRequest,
   LearnerReleasedFeedback,
   LearnerSubmissionReceipt,
   LoginCredentials,
@@ -131,6 +133,10 @@ export class ApiClient {
   learnerPracticeOptions = () => this.request<LearnerPracticeOptions>('/revision/learner/options')
   generateLearnerPractice = (payload: LearnerPracticeGenerateRequest) =>
     this.request<LearnerPracticeAssessment>('/revision/learner/generate', { method: 'POST', body: payload })
+  generateLearningLesson = (payload: LearningPackageGenerateRequest) =>
+    this.request<LearningLesson>('/revision/learner/lessons', { method: 'POST', body: payload })
+  learningLesson = (assessmentId: number) =>
+    this.request<LearningLesson>(`/revision/learner/lessons/${assessmentId}`)
   learnerPracticeAssessment = (assessmentId: number) =>
     this.request<LearnerPracticeAssessment>(`/revision/learner/${assessmentId}`)
   submitLearnerAssessment = (assessmentId: number, requestId: string, answers: RevisionAnswer[]) =>
