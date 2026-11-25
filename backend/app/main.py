@@ -8,6 +8,7 @@ from .routes import (
     assessment_workflow,
     assignments,
     auth,
+    bible_learning,
     hobbies,
     learner_assignments,
     learner_auth,
@@ -69,6 +70,7 @@ app.include_router(students.router)
 app.include_router(assessment_workflow.router)
 app.include_router(assignments.router)
 app.include_router(learner_assignments.router)
+app.include_router(bible_learning.router)
 app.include_router(revision.router)
 app.include_router(learning.router)
 app.include_router(hobbies.router)

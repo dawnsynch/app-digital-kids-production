@@ -12,7 +12,9 @@ os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = f"sqlite:///{_test_database_path}"
 os.environ["JWT_SECRET_KEY"] = "pytest-only-secret-not-for-production"
 os.environ["MOCK_AI_MODE"] = "true"
-os.environ.pop("OPENAI_API_KEY", None)
+# An explicit empty override prevents pydantic-settings from reloading a local
+# provider credential from .env. Automated tests must never make billable calls.
+os.environ["OPENAI_API_KEY"] = ""
 
 from fastapi.testclient import TestClient  # noqa: E402
 

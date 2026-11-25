@@ -40,6 +40,34 @@ def mock_learning_package(grade: int, subject: str, topic: str, difficulty: str,
     }
 
 
+def mock_bible_learning_package(grade: int, topic: dict, difficulty: str, count: int) -> dict:
+    title = topic["title"]
+    questions = []
+    for index in range(1, count + 1):
+        questions.append({
+            "id": index,
+            "question": f"What is one important idea {index} a learner can understand from {title}?",
+            "expected_answer": f"A correct answer explains an idea from {title} using the lesson summary.",
+            "marking_guide": "Award one mark for a relevant idea and one mark for a clear explanation.",
+            "marks": 2,
+            "skill_tested": "Bible knowledge and comprehension",
+        })
+    return {
+        "lesson_title": f"Learning from {title}",
+        "objectives": [f"Retell the main events or teaching in {title}.", "Explain one character lesson in your own words."],
+        "scripture_references": topic["scripture_references"],
+        "scripture_summary": f"This is a child-friendly paraphrase of the main events and teaching connected with {title}.",
+        "story_or_explanation": (
+            f"The lesson about {title} helps Grade {grade} learners notice choices, consequences, and hope. "
+            "Read the approved passage with a trusted adult or suitable Bible edition, then discuss the main idea."
+        ),
+        "spiritual_lessons": ["Faith should be joined with wise and caring action.", "Every person should be treated with dignity."],
+        "practical_examples": ["Choose one kind action at home or school and complete it today."],
+        "reflection_questions": ["What part of this lesson encourages you?", "How could you practise its character lesson this week?"],
+        "questions": questions,
+    }
+
+
 def mock_marking(questions: list[dict], answers: list[dict]) -> dict:
     answer_map = {item["question_id"]: item["answer"] for item in answers}
     marked = []

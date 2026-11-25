@@ -507,6 +507,58 @@ class LearningLibraryPage(BaseModel):
     next_cursor: str | None = None
 
 
+class BibleLearningGenerateRequest(BaseModel):
+    request_id: str = Field(..., min_length=16, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    category_id: str = Field(..., min_length=2, max_length=80, pattern=r"^[a-z0-9-]+$")
+    topic_id: str = Field(..., min_length=2, max_length=100, pattern=r"^[a-z0-9-]+$")
+    difficulty: Literal["Easy", "Medium", "Hard"] = "Medium"
+    question_count: Literal[5] = 5
+
+    model_config = {"extra": "forbid"}
+
+
+class BibleLearningLessonResponse(BaseModel):
+    assessment_id: int
+    catalog_version: str
+    category_id: str
+    category: str
+    topic_id: str
+    topic: str
+    grade: int
+    difficulty: str
+    lesson_title: str
+    objectives: list[str]
+    scripture_references: list[str]
+    scripture_summary: str
+    scripture_text_policy: Literal["references_and_paraphrases_only"]
+    story_or_explanation: str
+    spiritual_lessons: list[str]
+    practical_examples: list[str]
+    reflection_questions: list[str]
+    questions: list["LearnerPracticeQuestion"]
+    quiz_path: str
+
+
+class BibleLearningLibraryItem(BaseModel):
+    assessment_id: int
+    category_id: str
+    category: str
+    topic_id: str
+    topic: str
+    lesson_title: str
+    scripture_references: list[str]
+    created_at: datetime
+    assessment_status: str
+    allowed_actions: list[LearningLibraryAction]
+    lesson_path: str
+    quiz_path: str
+
+
+class BibleLearningLibraryPage(BaseModel):
+    items: list[BibleLearningLibraryItem]
+    next_cursor: str | None = None
+
+
 class LearnerPracticeQuestion(BaseModel):
     id: int
     question: str

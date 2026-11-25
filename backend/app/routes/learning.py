@@ -22,7 +22,7 @@ def coding_lesson(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/spiritual", response_model=SpiritualLessonResponse)
+@router.post("/spiritual", response_model=SpiritualLessonResponse, deprecated=True)
 def spiritual_lesson(
     payload: SpiritualLessonRequest,
     db: Session = Depends(get_db),
