@@ -29,6 +29,97 @@ class LoginRequest(BaseModel):
     password: str = Field(..., min_length=1, max_length=128)
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=255)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(..., min_length=32, max_length=256)
+    new_password: str = Field(..., min_length=10, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        if not any(character.isalpha() for character in value) or not any(character.isdigit() for character in value):
+            raise ValueError("Password must contain a letter and a number")
+        return value
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=10, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, value: str) -> str:
+        if not any(character.isalpha() for character in value) or not any(character.isdigit() for character in value):
+            raise ValueError("Password must contain a letter and a number")
+        return value
+
+
+class ParentSessionOut(BaseModel):
+    session_id: str
+    created_at: datetime
+    expires_at: datetime
+    last_used_at: datetime
+    device_label: str | None = None
+    current: bool = False
+
+
+class SessionRevokeRequest(BaseModel):
+    parent_password: str = Field(..., min_length=1, max_length=128)
+
+
+class GenericMessage(BaseModel):
+    message: str
+
+
+class GuardianConsentRequest(BaseModel):
+    student_id: int
+    parent_password: str = Field(..., min_length=1, max_length=128)
+    guardian_declaration: bool
+    privacy_notice_version: str = Field(..., min_length=1, max_length=40)
+    consent_statement_version: str = Field(..., min_length=1, max_length=40)
+    purposes: list[Literal["learner_profile", "academic_learning", "learning_history", "external_ai", "bible_learning"]]
+
+    @model_validator(mode="after")
+    def require_affirmative_consent(self):
+        if not self.guardian_declaration:
+            raise ValueError("Guardian authority must be affirmed")
+        if not self.purposes:
+            raise ValueError("At least one consent purpose is required")
+        return self
+
+
+class GuardianConsentWithdrawalRequest(BaseModel):
+    student_id: int
+    parent_password: str = Field(..., min_length=1, max_length=128)
+    purposes: list[Literal["learner_profile", "academic_learning", "learning_history", "external_ai", "bible_learning"]]
+
+
+class PrivacyRequestCreate(BaseModel):
+    student_id: int
+    request_type: Literal["learner_export", "learner_deletion"]
+    parent_password: str = Field(..., min_length=1, max_length=128)
+
+
+class PrivacyRequestOut(BaseModel):
+    id: int
+    student_id: int | None
+    request_type: str
+    status: str
+    restriction_reason: str | None
+    requested_at: datetime
+    completed_at: datetime | None
+
+    model_config = {"from_attributes": True}
+
+
 class UserOut(BaseModel):
     id: int
     full_name: str
@@ -609,6 +700,11 @@ class ParentAssessmentListItem(BaseModel):
     submitted_at: datetime | None
     marking_completed_at: datetime | None
     released_at: datetime | None
+
+
+class ParentAssessmentPage(BaseModel):
+    items: list[ParentAssessmentListItem]
+    next_cursor: str | None = None
 
 
 class LearnerAssessmentListItem(BaseModel):

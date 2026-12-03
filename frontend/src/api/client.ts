@@ -23,6 +23,11 @@ import type {
   LearnerSubmissionReceipt,
   LoginCredentials,
   ParentRegistration,
+  ParentSession,
+  PrivacyNotice,
+  PrivacyRequestRecord,
+  PrivacyStatus,
+  ConsentPurpose,
   ParentAssessmentDetail,
   ParentAssessmentListItem,
   ParentDashboardResponse,
@@ -115,6 +120,27 @@ export class ApiClient {
   registerParent = (payload: ParentRegistration) => this.request<AuthToken>('/auth/register-parent', { method: 'POST', body: payload })
   login = (payload: LoginCredentials) => this.request<AuthToken>('/auth/login', { method: 'POST', body: payload })
   currentUser = () => this.request<User>('/auth/me')
+  parentLogout = () => this.request<null>('/auth/logout', { method: 'POST' })
+  parentSessions = () => this.request<ParentSession[]>('/auth/sessions')
+  revokeParentSession = (sessionId: string, parentPassword: string) =>
+    this.request<null>(`/auth/sessions/${sessionId}/revoke`, { method: 'POST', body: { parent_password: parentPassword } })
+  revokeAllParentSessions = (parentPassword: string) =>
+    this.request<null>('/auth/sessions/actions/revoke-all', { method: 'POST', body: { parent_password: parentPassword } })
+  changeParentPassword = (currentPassword: string, newPassword: string) =>
+    this.request<null>('/auth/change-password', { method: 'POST', body: { current_password: currentPassword, new_password: newPassword } })
+  forgotPassword = (email: string) => this.request<{ message: string }>('/auth/forgot-password', { method: 'POST', body: { email } })
+  resetPassword = (token: string, newPassword: string) =>
+    this.request<{ message: string }>('/auth/reset-password', { method: 'POST', body: { token, new_password: newPassword } })
+  privacyNotice = () => this.request<PrivacyNotice>('/privacy/notice')
+  parentPrivacyStatus = () => this.request<PrivacyStatus>('/parent/privacy/status')
+  grantGuardianConsent = (payload: { student_id: number; parent_password: string; guardian_declaration: boolean; privacy_notice_version: string; consent_statement_version: string; purposes: ConsentPurpose[] }) =>
+    this.request<{ student_id: number; active_purposes: ConsentPurpose[]; verification_status: string }>('/parent/privacy/consents', { method: 'POST', body: payload })
+  withdrawGuardianConsent = (studentId: number, parentPassword: string, purposes: ConsentPurpose[]) =>
+    this.request<{ student_id: number; active_purposes: ConsentPurpose[] }>('/parent/privacy/consents/withdraw', { method: 'POST', body: { student_id: studentId, parent_password: parentPassword, purposes } })
+  createPrivacyRequest = (studentId: number, requestType: 'learner_export' | 'learner_deletion', parentPassword: string) =>
+    this.request<PrivacyRequestRecord>('/parent/privacy/requests', { method: 'POST', body: { student_id: studentId, request_type: requestType, parent_password: parentPassword } })
+  privacyRequests = () => this.request<PrivacyRequestRecord[]>('/parent/privacy/requests')
+  learnerDataExport = (requestId: number) => this.request<Record<string, unknown>>(`/parent/privacy/requests/${requestId}/export`)
   listStudents = () => this.request<Student[]>('/students')
   createStudent = (payload: StudentCreate) => this.request<Student>('/students', { method: 'POST', body: payload })
   getStudent = (studentId: number) => this.request<Student>(`/students/${studentId}`)

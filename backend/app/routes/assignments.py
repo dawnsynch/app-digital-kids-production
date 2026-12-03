@@ -19,6 +19,7 @@ from ..schemas import (
     AssignmentUpdateRequest,
 )
 from ..security import require_parent
+from ..services.security_controls import ACADEMIC_PURPOSES, AI_PURPOSE, require_student_consent
 from ..services.assignments import (
     as_utc,
     assignment_audit,
@@ -233,6 +234,10 @@ def get_assignment(
 ):
     _no_store(response)
     assignment, student = owned_assignment(db, parent, assignment_id)
+    required_purposes = set(ACADEMIC_PURPOSES)
+    if settings.live_ai_processing_enabled:
+        required_purposes.add(AI_PURPOSE)
+    require_student_consent(db, student.id, required_purposes)
     return assignment_payload(assignment, student, detail=True)
 
 

@@ -22,6 +22,7 @@ from ..schemas import (
     RevisionSubmitResponse,
 )
 from ..security import require_learner, require_parent
+from ..services.security_controls import ACADEMIC_PURPOSES, AI_PURPOSE, require_student_consent
 from ..services.openai_service import mark_revision_answers
 from ..services.assignments import as_utc, assignment_audit
 
@@ -375,6 +376,10 @@ def mark_parent_assessment(
     parent: User = Depends(require_parent),
 ):
     attempt, _ = _owned_parent_attempt(db, parent, assessment_id)
+    required_purposes = set(ACADEMIC_PURPOSES)
+    if settings.live_ai_processing_enabled:
+        required_purposes.add(AI_PURPOSE)
+    require_student_consent(db, attempt.student_id, required_purposes)
     if attempt.status in {"needs_review", "marked", "released"} and attempt.result_json:
         return parent_assessment_detail(assessment_id, db, parent)
     if attempt.status == "marking":

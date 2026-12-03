@@ -20,6 +20,7 @@ from ..schemas import (
     BibleLearningLibraryPage,
 )
 from ..security import require_learner
+from ..services.security_controls import BIBLE_PURPOSE, require_student_consent
 from ..services.bible_catalog import (
     BIBLE_CATALOG_VERSION,
     bible_options_for_grade,
@@ -121,6 +122,7 @@ def generate_bible_lesson(
     current_user: User = Depends(require_learner),
 ):
     student = ensure_student_access(db, current_user, current_user.student_id or 0)
+    require_student_consent(db, student.id, {BIBLE_PURPOSE})
     topic = bible_topic(payload.category_id, payload.topic_id, student.grade)
     fingerprint = hashlib.sha256(json.dumps(payload.model_dump(), sort_keys=True).encode()).hexdigest()
     existing = db.scalar(select(AssessmentAttempt).where(AssessmentAttempt.request_id == payload.request_id))

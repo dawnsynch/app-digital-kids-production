@@ -15,6 +15,10 @@ os.environ["MOCK_AI_MODE"] = "true"
 # An explicit empty override prevents pydantic-settings from reloading a local
 # provider credential from .env. Automated tests must never make billable calls.
 os.environ["OPENAI_API_KEY"] = ""
+os.environ["LIVE_AI_PROCESSING_ENABLED"] = "false"
+os.environ["GUARDIAN_CONSENT_ENFORCEMENT"] = "false"
+os.environ["SECURITY_EMAIL_DELIVERY_MODE"] = "fake"
+os.environ["AUTH_RATE_LIMIT_MAX_ATTEMPTS"] = "1000"
 
 from fastapi.testclient import TestClient  # noqa: E402
 

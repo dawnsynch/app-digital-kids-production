@@ -2,11 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ..access import ensure_student_access
+from ..config import get_settings
 from ..database import get_db
 from ..models import User
 from ..schemas import HobbyActivityRequest, HobbyActivityResponse
 from ..security import get_current_user
 from ..services.openai_service import generate_hobby_activity
+from ..services.security_controls import ACADEMIC_PURPOSES, AI_PURPOSE, require_student_consent
 
 router = APIRouter(prefix="/hobbies", tags=["hobbies"])
 
@@ -18,6 +20,10 @@ def hobby_activity(
     current_user: User = Depends(get_current_user),
 ):
     student = ensure_student_access(db, current_user, payload.student_id)
+    required_purposes = set(ACADEMIC_PURPOSES)
+    if get_settings().live_ai_processing_enabled:
+        required_purposes.add(AI_PURPOSE)
+    require_student_consent(db, student.id, required_purposes)
     try:
         return generate_hobby_activity(
             grade=student.grade,

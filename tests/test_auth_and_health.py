@@ -90,7 +90,7 @@ def test_duplicate_parent_email_is_rejected_case_insensitively(client: TestClien
     assert client.post("/auth/register-parent", json=payload).status_code == 201
     duplicate = client.post("/auth/register-parent", json={**payload, "email": email.upper()})
     assert duplicate.status_code == 400
-    assert duplicate.json() == {"detail": "A parent with this email already exists"}
+    assert duplicate.json() == {"detail": "Unable to create an account with those details"}
 
 
 def test_valid_and_invalid_parent_login(client: TestClient):

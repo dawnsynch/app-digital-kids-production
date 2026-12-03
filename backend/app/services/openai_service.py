@@ -28,7 +28,15 @@ class ProviderQuestionGeneration:
 
 
 def _client() -> OpenAI | None:
-    if settings.mock_ai_mode or not settings.openai_api_key or settings.openai_api_key.startswith("replace"):
+    allowed_models = {model.strip() for model in settings.allowed_openai_models.split(",") if model.strip()}
+    if settings.openai_model not in allowed_models:
+        raise RuntimeError("The configured OpenAI model is not allowlisted")
+    if (
+        not settings.live_ai_processing_enabled
+        or settings.mock_ai_mode
+        or not settings.openai_api_key
+        or settings.openai_api_key.startswith("replace")
+    ):
         return None
     return OpenAI(
         api_key=settings.openai_api_key,
@@ -240,6 +248,7 @@ def _responses_json_with_response(system_prompt: str, user_prompt: str, schema_n
 
     response = client.responses.create(
         model=settings.openai_model,
+        store=False,
         input=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},

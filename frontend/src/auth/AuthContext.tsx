@@ -11,7 +11,7 @@ type AuthContextValue = {
   register: (registration: ParentRegistration) => Promise<User>
   redeemLearner: (challenge: string, pin: string) => Promise<User>
   logoutLearner: () => Promise<void>
-  logout: () => void
+  logout: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -69,9 +69,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [clearSession])
 
+  const logout = useCallback(async () => {
+    const revoke = user?.role === 'parent' ? apiClient.parentLogout() : Promise.resolve()
+    clearSession()
+    try {
+      await revoke
+    } catch {
+      // Local credentials are already cleared. A failed server call cannot
+      // safely keep the browser authenticated.
+    }
+  }, [user?.role, clearSession])
+
   const value = useMemo(
-    () => ({ status, user, login, register, redeemLearner, logoutLearner, logout: clearSession }),
-    [status, user, login, register, redeemLearner, logoutLearner, clearSession],
+    () => ({ status, user, login, register, redeemLearner, logoutLearner, logout }),
+    [status, user, login, register, redeemLearner, logoutLearner, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

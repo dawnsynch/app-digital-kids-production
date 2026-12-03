@@ -56,6 +56,10 @@ export default defineConfig({
         DATABASE_URL: databaseUrl,
         JWT_SECRET_KEY: 'playwright-only-secret-not-for-production',
         MOCK_AI_MODE: 'true',
+        LIVE_AI_PROCESSING_ENABLED: 'false',
+        GUARDIAN_CONSENT_ENFORCEMENT: 'false',
+        SECURITY_EMAIL_DELIVERY_MODE: 'fake',
+        AUTH_RATE_LIMIT_MAX_ATTEMPTS: '1000',
       },
     },
     {

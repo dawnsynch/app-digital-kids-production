@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     public_api_url: str = "http://localhost:8000"
     openai_api_key: str | None = None
     openai_model: str = "gpt-4.1-mini"
+    live_ai_processing_enabled: bool = False
+    allowed_openai_models: str = "gpt-4.1-mini"
     mock_ai_mode: bool = Field(
         default=False,
         validation_alias=AliasChoices("MOCK_AI_MODE", "USE_MOCK_AI"),
@@ -26,6 +28,16 @@ class Settings(BaseSettings):
     jwt_secret_key: str | None = None
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
+    jwt_issuer: str = "digital-kids-learning-platform"
+    password_reset_expire_minutes: int = 20
+    frontend_base_url: str = "http://localhost:5173"
+    security_email_delivery_mode: str = "disabled"
+    guardian_consent_enforcement: bool = True
+    privacy_notice_version: str = "2026-12-02"
+    consent_statement_version: str = "2026-12-02"
+    auth_rate_limit_window_seconds: int = 300
+    auth_rate_limit_max_attempts: int = 8
+    trusted_proxy_addresses: str = "127.0.0.1,::1"
     learner_session_expire_minutes: int = 30
     learner_handoff_expire_seconds: int = 180
     learner_pin_max_attempts: int = 5
@@ -70,6 +82,14 @@ class Settings(BaseSettings):
     def validate_production_requirements(self):
         if self.app_env == "production" and not self.mock_ai_mode and not self.openai_api_key:
             raise ValueError("OPENAI_API_KEY is required when MOCK_AI_MODE is false in production")
+        if self.app_env == "production" and not self.frontend_base_url.startswith("https://"):
+            raise ValueError("FRONTEND_BASE_URL must use HTTPS in production")
+        if self.app_env == "production" and not self.guardian_consent_enforcement:
+            raise ValueError("GUARDIAN_CONSENT_ENFORCEMENT cannot be disabled in production")
+        if self.security_email_delivery_mode not in {"disabled", "fake"}:
+            raise ValueError("SECURITY_EMAIL_DELIVERY_MODE must be disabled or fake")
+        if self.app_env == "production" and self.security_email_delivery_mode == "fake":
+            raise ValueError("Fake security email delivery cannot be used in production")
         return self
 
     @property

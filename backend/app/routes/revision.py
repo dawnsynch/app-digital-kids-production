@@ -43,6 +43,7 @@ from ..services.learning_generation import (
     validate_topic,
 )
 from ..services.openai_service import generate_revision_questions
+from ..services.security_controls import ACADEMIC_PURPOSES, AI_PURPOSE, require_student_consent
 from ..services.practice_generation import (
     CURRICULUM_CATALOG_VERSION,
     QUESTION_SCHEMA_VERSION,
@@ -73,6 +74,10 @@ def generate_revision(
     current_user: User = Depends(require_parent),
 ):
     student = ensure_student_access(db, current_user, payload.student_id)
+    required_purposes = set(ACADEMIC_PURPOSES)
+    if settings.live_ai_processing_enabled:
+        required_purposes.add(AI_PURPOSE)
+    require_student_consent(db, student.id, required_purposes)
     try:
         enforce_generation_quota(db, student.id, settings)
         generated = generate_validated_questions(

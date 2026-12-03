@@ -56,7 +56,7 @@ export default function ParentSignInPage() {
         {errors.form ? <AuthFeedback tone="error">{errors.form}</AuthFeedback> : null}
         <div className="parent-auth-form__between">
           <span />
-          <button type="button" onClick={() => setFeedback('Password recovery is not available in Phase 1A. Contact platform support for help.')}>Forgot Password?</button>
+          <Link to="/parent/forgot-password">Forgot Password?</Link>
         </div>
         <button className="parent-auth-button" type="submit" disabled={loading}>{loading ? 'Signing In…' : 'Sign In'} <ArrowRightIcon size={18} /></button>
       </form>

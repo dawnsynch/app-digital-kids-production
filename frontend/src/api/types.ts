@@ -18,6 +18,50 @@ export interface AuthToken {
   user: User
 }
 
+export interface ParentSession {
+  session_id: string
+  created_at: string
+  expires_at: string
+  last_used_at: string
+  device_label: string | null
+  current: boolean
+}
+
+export type ConsentPurpose = 'learner_profile' | 'academic_learning' | 'learning_history' | 'external_ai' | 'bible_learning'
+
+export interface PrivacyNotice {
+  privacy_notice_version: string
+  consent_statement_version: string
+  title: string
+  summary: string
+  ai_notice: string
+  retention_notice: string
+  verification_notice: string
+  purposes: ConsentPurpose[]
+}
+
+export interface PrivacyStatus {
+  verification: null | {
+    status: string
+    method: string
+    assurance_level: string
+    independently_verified: boolean
+  }
+  learners: Array<{ student_id: number; name: string; active_purposes: ConsentPurpose[] }>
+  privacy_notice_version: string
+  consent_statement_version: string
+}
+
+export interface PrivacyRequestRecord {
+  id: number
+  student_id: number | null
+  request_type: 'learner_export' | 'learner_deletion'
+  status: string
+  restriction_reason: string | null
+  requested_at: string
+  completed_at: string | null
+}
+
 export interface LearnerAccessStatus {
   student_id: number
   pin_configured: boolean

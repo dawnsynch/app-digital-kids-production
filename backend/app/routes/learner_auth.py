@@ -1,7 +1,7 @@
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -24,11 +24,12 @@ from ..security import (
     hash_challenge,
     hash_learner_pin,
     hash_password,
-    require_learner,
+    require_learner_identity,
     require_parent,
     verify_learner_pin,
     verify_password,
 )
+from ..services.security_controls import enforce_rate_limit
 
 router = APIRouter(tags=["learner authentication"])
 
@@ -83,10 +84,12 @@ def learner_access_status(
 def configure_learner_pin(
     student_id: int,
     payload: LearnerPinConfigureRequest,
+    request: Request,
     db: Session = Depends(get_db),
     parent: User = Depends(require_parent),
 ):
     student = _owned_student(db, parent, student_id)
+    enforce_rate_limit(db, request, "learner_pin_change", str(parent.id))
     if not verify_password(payload.parent_password, parent.password_hash):
         raise HTTPException(status_code=403, detail="Unable to update learner access")
 
@@ -116,10 +119,12 @@ def configure_learner_pin(
 def disable_learner_pin(
     student_id: int,
     payload: ParentPasswordRequest,
+    request: Request,
     db: Session = Depends(get_db),
     parent: User = Depends(require_parent),
 ):
     student = _owned_student(db, parent, student_id)
+    enforce_rate_limit(db, request, "learner_pin_change", str(parent.id))
     if not verify_password(payload.parent_password, parent.password_hash):
         raise HTTPException(status_code=403, detail="Unable to update learner access")
     learner = _learner_user(db, student.id)
@@ -137,10 +142,12 @@ def disable_learner_pin(
 @router.post("/students/{student_id}/learner-handoff", response_model=LearnerHandoffOut)
 def authorize_learner_handoff(
     student_id: int,
+    request: Request,
     db: Session = Depends(get_db),
     parent: User = Depends(require_parent),
 ):
     student = _owned_student(db, parent, student_id)
+    enforce_rate_limit(db, request, "learner_handoff", str(parent.id))
     learner = _learner_user(db, student.id)
     if not learner or not learner.learner_pin_hash or not learner.learner_access_enabled:
         raise HTTPException(status_code=409, detail="Learner access is not configured")
@@ -170,8 +177,9 @@ def authorize_learner_handoff(
 
 
 @router.post("/auth/learner/redeem", response_model=TokenResponse)
-def redeem_learner_handoff(payload: LearnerRedeemRequest, db: Session = Depends(get_db)):
+def redeem_learner_handoff(payload: LearnerRedeemRequest, request: Request, db: Session = Depends(get_db)):
     settings = get_settings()
+    enforce_rate_limit(db, request, "learner_pin_verify", hash_challenge(payload.challenge))
     now = datetime.now(timezone.utc)
     handoff = db.scalar(select(LearnerHandoff).where(LearnerHandoff.challenge_hash == hash_challenge(payload.challenge)))
     if not handoff or handoff.used_at or handoff.revoked_at or _utc(handoff.expires_at) <= now:
@@ -221,7 +229,7 @@ def redeem_learner_handoff(payload: LearnerRedeemRequest, db: Session = Depends(
 
 
 @router.get("/auth/learner/me", response_model=LearnerIdentityOut)
-def learner_me(learner: User = Depends(require_learner), db: Session = Depends(get_db)):
+def learner_me(learner: User = Depends(require_learner_identity), db: Session = Depends(get_db)):
     student = db.get(Student, learner.student_id)
     if not student:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
@@ -231,7 +239,7 @@ def learner_me(learner: User = Depends(require_learner), db: Session = Depends(g
 @router.post("/auth/learner/logout", status_code=204)
 def learner_logout(
     payload: dict = Depends(get_current_token_payload),
-    learner: User = Depends(require_learner),
+    learner: User = Depends(require_learner_identity),
     db: Session = Depends(get_db),
 ):
     token_id = payload.get("jti")

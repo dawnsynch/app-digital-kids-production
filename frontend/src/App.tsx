@@ -32,6 +32,10 @@ import LearnerAssignmentsPage from './pages/LearnerAssignmentsPage'
 import LearnerAssignmentDetailPage from './pages/LearnerAssignmentDetailPage'
 import LearningLessonPage from './pages/LearningLessonPage'
 import LearningLibraryPage from './pages/LearningLibraryPage'
+import ForgotPasswordPage from './pages/ForgotPasswordPage'
+import ResetPasswordPage from './pages/ResetPasswordPage'
+import ParentSecurityPage from './pages/ParentSecurityPage'
+import ParentPrivacyPage from './pages/ParentPrivacyPage'
 
 export default function App() {
   return (
@@ -43,6 +47,8 @@ export default function App() {
             <Route path="get-started" element={<ParentGetStartedPage />} />
             <Route path="register" element={<ParentRegisterPage />} />
             <Route path="sign-in" element={<ParentSignInPage />} />
+            <Route path="forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="reset-password" element={<ResetPasswordPage />} />
           </Route>
           <Route element={<ParentRoute />}>
             <Route path="dashboard" element={<ParentDashboardPage />} />
@@ -54,6 +60,8 @@ export default function App() {
             <Route path="assignments/:assignmentId" element={<ParentAssignmentDetailPage />} />
             <Route path="assignments/:assignmentId/edit" element={<ParentAssignmentFormPage />} />
             <Route path="progress" element={<ParentProgressPage />} />
+            <Route path="security" element={<ParentSecurityPage />} />
+            <Route path="privacy" element={<ParentPrivacyPage />} />
           </Route>
         </Route>
         <Route element={<ParentAuthLayout />}>

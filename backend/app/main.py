@@ -15,6 +15,7 @@ from .routes import (
     learning,
     learning_interactions,
     parent_dashboard,
+    privacy,
     progress,
     revision,
     students,
@@ -77,3 +78,4 @@ app.include_router(hobbies.router)
 app.include_router(learning_interactions.router)
 app.include_router(progress.router)
 app.include_router(parent_dashboard.router)
+app.include_router(privacy.router)
