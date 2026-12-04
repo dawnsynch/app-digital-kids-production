@@ -18,7 +18,7 @@ import ParentGetStartedPage from './pages/ParentGetStartedPage'
 import ParentRegisterPage from './pages/ParentRegisterPage'
 import ParentSelectLearnerPage from './pages/ParentSelectLearnerPage'
 import ParentSignInPage from './pages/ParentSignInPage'
-import { LearnerRoute, ParentRoute, PublicParentRoute } from './auth/AuthRoutes'
+import { AdminRoute, LearnerRoute, ParentRoute, PublicParentRoute } from './auth/AuthRoutes'
 import AuthenticatedLearnerDashboardPage from './pages/AuthenticatedLearnerDashboardPage'
 import PracticeQuestionPage from './pages/PracticeQuestionPage'
 import ParentAssessmentsPage from './pages/ParentAssessmentsPage'
@@ -36,11 +36,29 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import ParentSecurityPage from './pages/ParentSecurityPage'
 import ParentPrivacyPage from './pages/ParentPrivacyPage'
+import AdminSignInPage from './pages/AdminSignInPage'
+import AdminLayout from './components/admin/AdminLayout'
+import {
+  AdminAIUsagePage, AdminAuditPageView, AdminDashboardPage, AdminLearnersPage,
+  AdminParentsPage, AdminSettingsPage, AdminSystemPage,
+} from './pages/AdminPages'
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/admin/sign-in" element={<AdminSignInPage />} />
+        <Route element={<AdminRoute />}>
+          <Route path="/admin" element={<AdminLayout />}>
+            <Route index element={<AdminDashboardPage />} />
+            <Route path="parents" element={<AdminParentsPage />} />
+            <Route path="learners" element={<AdminLearnersPage />} />
+            <Route path="ai-usage" element={<AdminAIUsagePage />} />
+            <Route path="settings" element={<AdminSettingsPage />} />
+            <Route path="audit" element={<AdminAuditPageView />} />
+            <Route path="system" element={<AdminSystemPage />} />
+          </Route>
+        </Route>
         <Route path="/parent" element={<ParentAuthLayout />}>
           <Route index element={<Navigate to="get-started" replace />} />
           <Route element={<PublicParentRoute />}>

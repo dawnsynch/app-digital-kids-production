@@ -41,3 +41,12 @@ export function LearnerRoute() {
   }
   return <Outlet />
 }
+
+export function AdminRoute() {
+  const { status, user } = useAuth()
+  const location = useLocation()
+  if (status === 'checking') return <div className="admin-route-state">Verifying administrative session…</div>
+  if (status !== 'authenticated') return <Navigate to="/admin/sign-in" replace state={{ from: location.pathname }} />
+  if (user?.role !== 'admin') return <Navigate to={user?.role === 'parent' ? '/parent/dashboard' : '/learner/dashboard'} replace />
+  return <Outlet />
+}

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 const e2eDirectory = mkdtempSync(join(tmpdir(), 'digital-kids-playwright-'))
 const databasePath = join(e2eDirectory, 'e2e.db')
 const databaseUrl = `sqlite:///${databasePath}`
-const python = process.env.PYTHON_EXECUTABLE || 'python3'
+const python = process.env.PYTHON_EXECUTABLE || 'python'
 const apiPort = Number(process.env.PLAYWRIGHT_API_PORT || 8010)
 const webPort = Number(process.env.PLAYWRIGHT_WEB_PORT || 5174)
 
@@ -47,7 +47,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `cd .. && ${python} -m uvicorn backend.app.main:app --host 127.0.0.1 --port ${apiPort}`,
+      command: `cd .. && ${python} scripts/seed_test_admin.py && ${python} -m uvicorn backend.app.main:app --host 127.0.0.1 --port ${apiPort}`,
       url: `http://127.0.0.1:${apiPort}/health`,
       reuseExistingServer: false,
       timeout: 120000,
@@ -60,6 +60,7 @@ export default defineConfig({
         GUARDIAN_CONSENT_ENFORCEMENT: 'false',
         SECURITY_EMAIL_DELIVERY_MODE: 'fake',
         AUTH_RATE_LIMIT_MAX_ATTEMPTS: '1000',
+        ADMIN_ACCESS_ENABLED: 'true',
       },
     },
     {

@@ -1,5 +1,6 @@
 import json
 from datetime import datetime, timedelta, timezone
+from time import perf_counter
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select, update
@@ -23,6 +24,7 @@ from ..schemas import (
 )
 from ..security import require_learner, require_parent
 from ..services.security_controls import ACADEMIC_PURPOSES, AI_PURPOSE, require_student_consent
+from ..services.admin_controls import record_ai_usage, require_operation_enabled
 from ..services.openai_service import mark_revision_answers
 from ..services.assignments import as_utc, assignment_audit
 
@@ -31,6 +33,12 @@ settings = get_settings()
 
 SUBMITTED_STATES = {"submitted", "marking", "marking_failed", "needs_review", "marked", "released"}
 PARENT_VISIBLE_STATES = {"submitted", "marking", "marking_failed", "needs_review", "marked", "released"}
+
+
+def _marking_provider() -> tuple[str, str]:
+    if settings.mock_ai_mode or not settings.openai_api_key or settings.openai_api_key.startswith("replace"):
+        return "mock", "deterministic-mock"
+    return "openai", settings.openai_model
 
 
 def _utc_now() -> datetime:
@@ -380,6 +388,7 @@ def mark_parent_assessment(
     if settings.live_ai_processing_enabled:
         required_purposes.add(AI_PURPOSE)
     require_student_consent(db, attempt.student_id, required_purposes)
+    controls = require_operation_enabled(db, "ai_marking")
     if attempt.status in {"needs_review", "marked", "released"} and attempt.result_json:
         return parent_assessment_detail(assessment_id, db, parent)
     if attempt.status == "marking":
@@ -395,10 +404,12 @@ def mark_parent_assessment(
         AssessmentAuditEvent.event_type == "marking_requested",
         AssessmentAuditEvent.created_at >= cutoff,
     )) or 0
-    if marking_count >= settings.max_marking_requests_per_parent_per_hour:
+    if marking_count >= controls.max_marking_requests_per_hour:
         raise HTTPException(status_code=429, detail="Marking request limit reached. Please try again later.")
 
     previous_status = attempt.status
+    provider, model = _marking_provider()
+    started_at = perf_counter()
     attempt.status = "marking"
     attempt.marking_request_id = payload.request_id
     attempt.marking_requested_at = _utc_now()
@@ -431,6 +442,15 @@ def mark_parent_assessment(
     attempt.marking_completed_at = _utc_now()
     attempt.status = "needs_review"
     _audit(db, attempt, parent, "marking_completed", "marking", "needs_review", attempt.marking_version)
+    record_ai_usage(
+        db,
+        operation_type="ai_marking",
+        request_reference=payload.request_id,
+        parent_id=parent.id,
+        student_id=attempt.student_id,
+        metadata={"model": model, "provider": provider, "prompt_version": "assessment-marking-v1"},
+        duration_ms=round((perf_counter() - started_at) * 1000),
+    )
     db.commit()
     return parent_assessment_detail(assessment_id, db, parent)
 

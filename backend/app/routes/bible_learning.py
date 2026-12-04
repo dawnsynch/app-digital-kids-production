@@ -27,6 +27,7 @@ from ..services.bible_catalog import (
     bible_topic,
 )
 from ..services.bible_generation import generate_validated_bible_package
+from ..services.admin_controls import record_ai_usage, require_operation_enabled
 from ..services.practice_generation import (
     QUESTION_SCHEMA_VERSION,
     QuestionGenerationError,
@@ -138,7 +139,8 @@ def generate_bible_lesson(
         return _lesson_payload(existing, interaction)
 
     try:
-        enforce_generation_quota(db, student.id, settings)
+        require_operation_enabled(db, "bible_ai")
+        enforce_generation_quota(db, student.id, settings, question_count=payload.question_count)
     except QuestionGenerationError:
         raise HTTPException(status_code=429, detail="Bible Learning generation limit reached. Please try again later.") from None
 
@@ -191,6 +193,7 @@ def generate_bible_lesson(
     )
     db.add(interaction)
     record_assessment_created(db, attempt, current_user)
+    record_ai_usage(db, operation_type="bible_lesson_generation", request_reference=payload.request_id, parent_id=current_user.parent_id, student_id=student.id, metadata=metadata)
     db.commit()
     db.refresh(attempt)
     return _lesson_payload(attempt, interaction)

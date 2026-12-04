@@ -25,6 +25,7 @@ from ..schemas import (
 from ..security import (
     LEARNER_ROLE,
     PARENT_ROLE,
+    ADMIN_ROLE,
     create_learner_access_token,
     create_parent_access_token,
     get_current_token_payload,
@@ -32,6 +33,7 @@ from ..security import (
     hash_password,
     require_jwt_configured,
     require_parent,
+    require_parent_or_admin,
     verify_password,
 )
 from ..services.security_controls import (
@@ -106,8 +108,17 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
         conditions.append(func.lower(User.username) == username)
 
     user = db.scalar(select(User).where(or_(*conditions)))
-    if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
-        record_security_event(db, "account_login", "failure", parent_id=user.id if user and user.role == PARENT_ROLE else None)
+    if (
+        not user
+        or not user.is_active
+        or (user.role == ADMIN_ROLE and not get_settings().admin_access_enabled)
+        or not verify_password(payload.password, user.password_hash)
+    ):
+        record_security_event(
+            db, "account_login", "failure",
+            parent_id=user.id if user and user.role == PARENT_ROLE else None,
+            actor_user_id=user.id if user and user.role == ADMIN_ROLE else None,
+        )
         db.commit()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid login credentials")
 
@@ -118,7 +129,13 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
         db.commit()
         return {"access_token": access_token, "user": user}
     access_token = _issue_parent_session(db, user, request)
-    record_security_event(db, "parent_login", "success", parent_id=user.id)
+    event_type = "admin_login" if user.role == ADMIN_ROLE else "parent_login"
+    record_security_event(
+        db, event_type, "success",
+        parent_id=user.id if user.role == PARENT_ROLE else None,
+        actor_user_id=user.id if user.role == ADMIN_ROLE else None,
+        target_type="system_admin" if user.role == ADMIN_ROLE else None,
+    )
     db.commit()
     return {"access_token": access_token, "user": user}
 
@@ -131,14 +148,18 @@ def me(current_user: User = Depends(get_current_user)):
 @router.post("/logout", status_code=204)
 def logout(
     payload: dict = Depends(get_current_token_payload),
-    parent: User = Depends(require_parent),
+    account: User = Depends(require_parent_or_admin),
     db: Session = Depends(get_db),
 ):
-    session = db.scalar(select(ParentSession).where(ParentSession.session_id == payload.get("sid"), ParentSession.parent_id == parent.id))
+    session = db.scalar(select(ParentSession).where(ParentSession.session_id == payload.get("sid"), ParentSession.parent_id == account.id))
     if session and session.revoked_at is None:
         session.revoked_at = utc_now()
-        session.revocation_reason = "parent_logout"
-    record_security_event(db, "parent_logout", "success", parent_id=parent.id)
+        session.revocation_reason = "account_logout"
+    record_security_event(
+        db, "admin_logout" if account.role == ADMIN_ROLE else "parent_logout", "success",
+        parent_id=account.id if account.role == PARENT_ROLE else None,
+        actor_user_id=account.id if account.role == ADMIN_ROLE else None,
+    )
     db.commit()
     return Response(status_code=204)
 
@@ -146,12 +167,12 @@ def logout(
 @router.get("/sessions", response_model=list[ParentSessionOut])
 def active_sessions(
     payload: dict = Depends(get_current_token_payload),
-    parent: User = Depends(require_parent),
+    account: User = Depends(require_parent_or_admin),
     db: Session = Depends(get_db),
 ):
     sessions = db.scalars(
         select(ParentSession)
-        .where(ParentSession.parent_id == parent.id, ParentSession.revoked_at.is_(None), ParentSession.expires_at > utc_now())
+        .where(ParentSession.parent_id == account.id, ParentSession.revoked_at.is_(None), ParentSession.expires_at > utc_now())
         .order_by(ParentSession.last_used_at.desc())
     ).all()
     return [ParentSessionOut(
@@ -168,18 +189,23 @@ def active_sessions(
 def revoke_session(
     session_id: str,
     body: SessionRevokeRequest,
-    parent: User = Depends(require_parent),
+    account: User = Depends(require_parent_or_admin),
     db: Session = Depends(get_db),
 ):
-    if not verify_password(body.parent_password, parent.password_hash):
+    if not verify_password(body.parent_password, account.password_hash):
         raise HTTPException(status_code=403, detail="Unable to revoke session")
-    session = db.scalar(select(ParentSession).where(ParentSession.session_id == session_id, ParentSession.parent_id == parent.id))
+    session = db.scalar(select(ParentSession).where(ParentSession.session_id == session_id, ParentSession.parent_id == account.id))
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     if session.revoked_at is None:
         session.revoked_at = utc_now()
         session.revocation_reason = "parent_selected_revoke"
-    record_security_event(db, "parent_session_revoked", "success", parent_id=parent.id, metadata={"session_id": session_id[:12]})
+    record_security_event(
+        db, "account_session_revoked", "success",
+        parent_id=account.id if account.role == PARENT_ROLE else None,
+        actor_user_id=account.id if account.role == ADMIN_ROLE else None,
+        metadata={"session_id": session_id[:12]},
+    )
     db.commit()
     return Response(status_code=204)
 
@@ -187,15 +213,21 @@ def revoke_session(
 @router.post("/sessions/actions/revoke-all", status_code=204)
 def revoke_all_sessions(
     body: SessionRevokeRequest,
-    parent: User = Depends(require_parent),
+    account: User = Depends(require_parent_or_admin),
     db: Session = Depends(get_db),
 ):
-    if not verify_password(body.parent_password, parent.password_hash):
+    if not verify_password(body.parent_password, account.password_hash):
         raise HTTPException(status_code=403, detail="Unable to revoke sessions")
     now = utc_now()
-    result = db.execute(update(ParentSession).where(ParentSession.parent_id == parent.id, ParentSession.revoked_at.is_(None)).values(revoked_at=now, revocation_reason="parent_revoke_all"))
-    revoke_learner_sessions_for_parent(db, parent.id, "parent_revoke_all")
-    record_security_event(db, "parent_sessions_revoked", "success", parent_id=parent.id, metadata={"count": result.rowcount})
+    result = db.execute(update(ParentSession).where(ParentSession.parent_id == account.id, ParentSession.revoked_at.is_(None)).values(revoked_at=now, revocation_reason="account_revoke_all"))
+    if account.role == PARENT_ROLE:
+        revoke_learner_sessions_for_parent(db, account.id, "parent_revoke_all")
+    record_security_event(
+        db, "account_sessions_revoked", "success",
+        parent_id=account.id if account.role == PARENT_ROLE else None,
+        actor_user_id=account.id if account.role == ADMIN_ROLE else None,
+        metadata={"count": result.rowcount},
+    )
     db.commit()
     return Response(status_code=204)
 

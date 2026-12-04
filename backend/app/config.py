@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     auth_rate_limit_window_seconds: int = 300
     auth_rate_limit_max_attempts: int = 8
     trusted_proxy_addresses: str = "127.0.0.1,::1"
+    admin_access_enabled: bool = False
+    admin_mfa_enforced: bool = False
+    max_ai_requests_per_household_per_day: int = 250
+    max_daily_provider_spend_usd: Decimal | None = None
     learner_session_expire_minutes: int = 30
     learner_handoff_expire_seconds: int = 180
     learner_pin_max_attempts: int = 5
@@ -90,6 +94,8 @@ class Settings(BaseSettings):
             raise ValueError("SECURITY_EMAIL_DELIVERY_MODE must be disabled or fake")
         if self.app_env == "production" and self.security_email_delivery_mode == "fake":
             raise ValueError("Fake security email delivery cannot be used in production")
+        if self.app_env == "production" and self.admin_access_enabled and not self.admin_mfa_enforced:
+            raise ValueError("ADMIN_ACCESS_ENABLED requires approved MFA in production")
         return self
 
     @property

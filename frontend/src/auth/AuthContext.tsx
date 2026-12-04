@@ -70,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearSession])
 
   const logout = useCallback(async () => {
-    const revoke = user?.role === 'parent' ? apiClient.parentLogout() : Promise.resolve()
+    const revoke = user?.role === 'parent' || user?.role === 'admin' ? apiClient.parentLogout() : Promise.resolve()
     clearSession()
     try {
       await revoke

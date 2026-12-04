@@ -125,6 +125,114 @@ export interface HealthStatus {
   mock_reason: string | null
 }
 
+export interface AdminDashboard {
+  period: 'today' | '7d' | '30d'
+  period_start: string
+  parents_total: number
+  parents_active: number
+  parents_suspended: number
+  learners_total: number
+  learners_active: number
+  learners_restricted: number
+  ai_requests: number
+  ai_successful: number
+  ai_failed: number
+  estimated_cost: string | null
+  cost_currency: string | null
+  ai_usage_complete: boolean
+  effective_live_ai_enabled: boolean
+  recent_security_events: number
+}
+
+export interface AdminParent {
+  id: number
+  full_name: string
+  email: string | null
+  is_active: boolean
+  suspended_at: string | null
+  suspension_reason: string | null
+  status_version: number
+  learner_count: number
+  consented_learner_count: number
+  created_at: string
+}
+
+export interface AdminLearner {
+  student_id: number
+  learner_user_id: number | null
+  parent_id: number | null
+  parent_name: string | null
+  display_name: string
+  grade: number
+  is_active: boolean
+  learning_access_enabled: boolean
+  suspended_at: string | null
+  suspension_reason: string | null
+  status_version: number
+  consent_eligible: boolean
+  created_at: string
+}
+
+export interface AdminPage<T> { items: T[]; next_cursor: number | null }
+
+export interface AdminSettings {
+  version: number
+  deployment_live_ai_enabled: boolean
+  runtime_live_ai_enabled: boolean
+  effective_live_ai_enabled: boolean
+  allowed_openai_models: string[]
+  deployment_allowed_openai_models: string[]
+  max_ai_requests_per_learner_per_day: number
+  max_ai_requests_per_household_per_day: number
+  max_questions_per_request: number
+  max_marking_requests_per_hour: number
+  max_daily_provider_spend_usd: string | null
+  academic_ai_enabled: boolean
+  bible_ai_enabled: boolean
+  learner_practice_enabled: boolean
+  parent_assignment_generation_enabled: boolean
+  ai_marking_enabled: boolean
+  pricing_version: string
+  pricing_currency: string
+  input_cost_per_million: string | null
+  output_cost_per_million: string | null
+  updated_at: string
+}
+
+export interface AdminAIUsage {
+  items: Array<{ id: number; operation_type: string; model: string | null; provider_status: string; input_tokens: number | null; output_tokens: number | null; estimated_cost: string | null; currency: string | null; created_at: string }>
+  next_cursor: number | null
+  total_requests: number
+  successful_requests: number
+  failed_requests: number
+  input_tokens: number | null
+  output_tokens: number | null
+  estimated_cost: string | null
+  usage_complete: boolean
+  by_operation: Array<{ key: string; requests: number; input_tokens: number | null; output_tokens: number | null; estimated_cost: string | null; cost_complete: boolean }>
+  by_model: Array<{ key: string; requests: number; input_tokens: number | null; output_tokens: number | null; estimated_cost: string | null; cost_complete: boolean }>
+  highest_consuming_households: Array<{ household_reference: number; requests: number; estimated_cost: string | null; cost_complete: boolean }>
+}
+
+export interface AdminAuditPage {
+  items: Array<{ id: number; event_type: string; outcome: string; actor_reference: number | null; target_reference: number | null; target_type: string | null; description: string; created_at: string }>
+  next_cursor: number | null
+}
+
+export interface AdminSystemHealth {
+  status: 'healthy' | 'degraded' | 'unavailable' | 'unknown'
+  api: string
+  database: string
+  schema_revision: string
+  expected_schema_revision: string
+  schema_current: boolean
+  ai_provider: string
+  effective_live_ai_enabled: boolean
+  recent_ai_failures: number
+  admin_mfa: string
+  warnings: string[]
+}
+
 export interface RevisionOptions {
   grades: Array<5 | 6 | 7>
   terms: Array<1 | 2 | 3>

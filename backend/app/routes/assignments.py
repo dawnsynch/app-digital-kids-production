@@ -20,6 +20,7 @@ from ..schemas import (
 )
 from ..security import require_parent
 from ..services.security_controls import ACADEMIC_PURPOSES, AI_PURPOSE, require_student_consent
+from ..services.admin_controls import record_ai_usage, require_operation_enabled
 from ..services.assignments import (
     as_utc,
     assignment_audit,
@@ -385,7 +386,8 @@ def publish_assignment(
     _validate_configuration(assignment)
 
     try:
-        enforce_generation_quota(db, assignment.student_id, settings)
+        require_operation_enabled(db, "parent_assignment_generation")
+        enforce_generation_quota(db, assignment.student_id, settings, question_count=assignment.question_count)
     except QuestionGenerationError:
         raise HTTPException(status_code=429, detail="Practice generation limit reached. Please try again later.")
 
@@ -470,6 +472,7 @@ def publish_assignment(
     try:
         db.flush()
         record_assessment_created(db, attempt, parent)
+        record_ai_usage(db, operation_type="parent_assignment_generation", request_reference=payload.request_id, parent_id=parent.id, student_id=assignment.student_id, metadata=metadata)
         assignment.assessment_id = attempt.id
         assignment.status = "assigned"
         assignment.published_at = now

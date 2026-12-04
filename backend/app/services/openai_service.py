@@ -7,6 +7,7 @@ from typing import Any
 from openai import OpenAI
 
 from ..config import get_settings
+from .admin_controls import load_effective_controls
 from .fallback_service import (
     mock_bible_learning_package,
     mock_coding_lesson,
@@ -28,11 +29,11 @@ class ProviderQuestionGeneration:
 
 
 def _client() -> OpenAI | None:
-    allowed_models = {model.strip() for model in settings.allowed_openai_models.split(",") if model.strip()}
-    if settings.openai_model not in allowed_models:
+    controls = load_effective_controls()
+    if settings.openai_model not in controls.allowed_models:
         raise RuntimeError("The configured OpenAI model is not allowlisted")
     if (
-        not settings.live_ai_processing_enabled
+        not controls.effective_live_ai_enabled
         or settings.mock_ai_mode
         or not settings.openai_api_key
         or settings.openai_api_key.startswith("replace")

@@ -42,14 +42,22 @@ def record_security_event(
     *,
     parent_id: int | None = None,
     student_id: int | None = None,
+    actor_user_id: int | None = None,
+    target_user_id: int | None = None,
+    target_type: str | None = None,
     metadata: dict[str, str | int | bool | None] | None = None,
 ) -> None:
     safe_metadata = {key: value for key, value in (metadata or {}).items() if key in {
-        "reason", "session_id", "request_type", "purpose", "status", "count", "scope"
+        "reason", "session_id", "request_type", "purpose", "status", "count", "scope",
+        "setting_names", "previous_status", "new_status", "version", "permission",
+        "previous_values", "new_values",
     }}
     db.add(SecurityAuditEvent(
         parent_id=parent_id,
         student_id=student_id,
+        actor_user_id=actor_user_id,
+        target_user_id=target_user_id,
+        target_type=target_type,
         event_type=event_type,
         outcome=outcome,
         metadata_json=json.dumps(safe_metadata, separators=(",", ":")) if safe_metadata else None,

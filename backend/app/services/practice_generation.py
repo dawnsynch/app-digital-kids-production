@@ -12,9 +12,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..config import Settings, get_settings
-from ..models import AssessmentAttempt
+from ..models import AssessmentAttempt, Student
 from .cbc_curriculum import CATALOG_VERSION, validate_cbc_configuration
 from .openai_service import ProviderQuestionGeneration, generate_revision_questions
+from .admin_controls import effective_controls
 from .safety_service import validate_child_safe_text
 
 QUESTION_SCHEMA_VERSION = "phase4a1-text-v1"
@@ -168,10 +169,25 @@ def generation_parts(result: GenerationResult | list[dict[str, Any]]) -> tuple[l
     return result, {"generator_version": "external", "outcome": "accepted"}
 
 
-def enforce_generation_quota(db: Session, student_id: int, config: Settings | None = None) -> None:
+def enforce_generation_quota(db: Session, student_id: int, config: Settings | None = None, *, question_count: int | None = None) -> None:
     settings = config or get_settings()
+    controls = effective_controls(db, settings)
     now = datetime.now(timezone.utc)
     hour_count = db.scalar(select(func.count(AssessmentAttempt.id)).where(AssessmentAttempt.student_id == student_id, AssessmentAttempt.created_at >= now - timedelta(hours=1))) or 0
     day_count = db.scalar(select(func.count(AssessmentAttempt.id)).where(AssessmentAttempt.student_id == student_id, AssessmentAttempt.created_at >= now - timedelta(days=1))) or 0
-    if hour_count >= settings.max_ai_requests_per_learner_per_hour or day_count >= settings.max_ai_requests_per_learner_per_day:
+    household_id = db.scalar(select(Student.parent_id).where(Student.id == student_id))
+    household_count = 0
+    if household_id is not None:
+        household_count = db.scalar(
+            select(func.count(AssessmentAttempt.id))
+            .join(Student, Student.id == AssessmentAttempt.student_id)
+            .where(Student.parent_id == household_id, AssessmentAttempt.created_at >= now - timedelta(days=1))
+        ) or 0
+    if question_count is not None and question_count > controls.max_questions_per_request:
+        raise QuestionGenerationError("quota_exceeded", "Question count exceeds the current operational limit")
+    if (
+        hour_count >= settings.max_ai_requests_per_learner_per_hour
+        or day_count >= controls.max_ai_requests_per_learner_per_day
+        or household_count >= controls.max_ai_requests_per_household_per_day
+    ):
         raise QuestionGenerationError("quota_exceeded", "Practice generation limit reached")

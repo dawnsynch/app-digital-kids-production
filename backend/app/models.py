@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from decimal import Decimal
+
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
@@ -45,6 +47,11 @@ class User(Base):
     learner_access_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     learner_session_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     credential_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    suspension_reason: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    suspension_source: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    suspended_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    status_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     pin_failed_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     pin_locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
@@ -142,6 +149,9 @@ class SecurityAuditEvent(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     student_id: Mapped[int | None] = mapped_column(ForeignKey("students.id"), nullable=True, index=True)
+    actor_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    target_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    target_type: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     event_type: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     outcome: Mapped[str] = mapped_column(String(20), nullable=False)
     metadata_json: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -160,6 +170,58 @@ class AuthenticationRateLimit(Base):
     window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     blocked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SystemSetting(Base):
+    __tablename__ = "system_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    runtime_live_ai_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    allowed_openai_models: Mapped[str] = mapped_column(String(500), nullable=False)
+    max_ai_requests_per_learner_per_day: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_ai_requests_per_household_per_day: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_questions_per_request: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_marking_requests_per_hour: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_daily_provider_spend_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    academic_ai_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    bible_ai_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    learner_practice_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    parent_assignment_generation_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    ai_marking_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    pricing_version: Mapped[str] = mapped_column(String(40), nullable=False, default="unconfigured")
+    pricing_currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    input_cost_per_million: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
+    output_cost_per_million: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    change_reason: Mapped[str | None] = mapped_column(String(240), nullable=True)
+
+
+class AIUsageEvent(Base):
+    __tablename__ = "ai_usage_events"
+    __table_args__ = (
+        Index("ix_ai_usage_created_operation", "created_at", "operation_type"),
+        Index("ix_ai_usage_parent_created", "parent_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    operation_type: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    request_reference: Mapped[str] = mapped_column(String(100), nullable=False)
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    student_id: Mapped[int | None] = mapped_column(ForeignKey("students.id"), nullable=True, index=True)
+    model: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    prompt_version: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    provider_status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cached_input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    provider_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    estimated_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
+    pricing_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
 class LearnerHandoff(Base):

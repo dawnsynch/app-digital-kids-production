@@ -19,6 +19,12 @@ from .services.security_controls import ACADEMIC_PURPOSES, AI_PURPOSE, as_utc, r
 PARENT_ROLE = "parent"
 LEARNER_ROLE = "learner"
 ADMIN_ROLE = "admin"
+SYSTEM_ADMIN_ROLE = ADMIN_ROLE
+
+SYSTEM_ADMIN_PERMISSIONS = frozenset({
+    "accounts:read", "accounts:manage", "operations:read",
+    "settings:manage", "audit:read", "ai_usage:read",
+})
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -218,10 +224,15 @@ def require_parent(current_user: User = Depends(get_current_user)) -> User:
     return current_user
 
 
-def require_admin(current_user: User = Depends(get_current_user)) -> User:
-    if current_user.role != ADMIN_ROLE:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+def require_system_admin(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role != SYSTEM_ADMIN_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="System administrator access required")
+    if not get_settings().admin_access_enabled:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrative access is disabled")
     return current_user
+
+
+require_admin = require_system_admin
 
 
 def require_parent_or_admin(current_user: User = Depends(get_current_user)) -> User:

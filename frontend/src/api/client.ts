@@ -56,6 +56,14 @@ import type {
   StudentCreate,
   StudentUpdate,
   User,
+  AdminAIUsage,
+  AdminAuditPage,
+  AdminDashboard,
+  AdminLearner,
+  AdminPage,
+  AdminParent,
+  AdminSettings,
+  AdminSystemHealth,
 } from './types'
 
 type RequestOptions = Omit<RequestInit, 'body'> & { body?: unknown }
@@ -300,6 +308,30 @@ export class ApiClient {
     this.request<PerformanceTrendResponse>(`/progress/parent/learners/${studentId}/trend${this.progressQuery(filters, { dimension, key })}`)
   parentProgressActivity = (studentId: number, filters: ProgressFilters = {}, cursor?: string, limit = 10) =>
     this.request<ActivityPage>(`/progress/parent/learners/${studentId}/activity${this.progressQuery(filters, { cursor, limit })}`)
+
+  adminDashboard = (period: 'today' | '7d' | '30d' = '7d') =>
+    this.request<AdminDashboard>(`/admin/dashboard?period=${period}`)
+  adminParents = (search = '', cursor?: number) => {
+    const query = new URLSearchParams({ limit: '20' })
+    if (search) query.set('search', search)
+    if (cursor) query.set('cursor', String(cursor))
+    return this.request<AdminPage<AdminParent>>(`/admin/parents?${query}`)
+  }
+  adminLearners = (search = '', cursor?: number) => {
+    const query = new URLSearchParams({ limit: '20' })
+    if (search) query.set('search', search)
+    if (cursor) query.set('cursor', String(cursor))
+    return this.request<AdminPage<AdminLearner>>(`/admin/learners?${query}`)
+  }
+  changeAdminParentStatus = (parentId: number, action: 'suspend' | 'reactivate', expectedVersion: number, reason: string) =>
+    this.request<AdminParent>(`/admin/parents/${parentId}/${action}`, { method: 'POST', body: { expected_version: expectedVersion, reason, confirm: true } })
+  changeAdminLearnerStatus = (studentId: number, action: 'suspend' | 'reactivate', expectedVersion: number, reason: string) =>
+    this.request<AdminLearner>(`/admin/learners/${studentId}/${action}`, { method: 'POST', body: { expected_version: expectedVersion, reason, confirm: true } })
+  adminSettings = () => this.request<AdminSettings>('/admin/settings')
+  updateAdminSettings = (payload: Record<string, unknown>) => this.request<AdminSettings>('/admin/settings', { method: 'PATCH', body: payload })
+  adminAIUsage = () => this.request<AdminAIUsage>('/admin/ai-usage')
+  adminAudit = (eventType = '') => this.request<AdminAuditPage>(`/admin/audit${eventType ? `?event_type=${encodeURIComponent(eventType)}` : ''}`)
+  adminSystemHealth = () => this.request<AdminSystemHealth>('/admin/system/health')
 }
 
 const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') || '/api'

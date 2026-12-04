@@ -43,6 +43,7 @@ from ..services.learning_generation import (
     validate_topic,
 )
 from ..services.openai_service import generate_revision_questions
+from ..services.admin_controls import record_ai_usage, require_operation_enabled
 from ..services.security_controls import ACADEMIC_PURPOSES, AI_PURPOSE, require_student_consent
 from ..services.practice_generation import (
     CURRICULUM_CATALOG_VERSION,
@@ -78,8 +79,9 @@ def generate_revision(
     if settings.live_ai_processing_enabled:
         required_purposes.add(AI_PURPOSE)
     require_student_consent(db, student.id, required_purposes)
+    require_operation_enabled(db, "academic_ai")
     try:
-        enforce_generation_quota(db, student.id, settings)
+        enforce_generation_quota(db, student.id, settings, question_count=payload.question_count)
         generated = generate_validated_questions(
             grade=student.grade,
             term=payload.term,
@@ -119,6 +121,8 @@ def generate_revision(
         generated_at=datetime.now(timezone.utc),
     )
     db.add(attempt)
+    db.flush()
+    record_ai_usage(db, operation_type="academic_question_generation", request_reference=f"assessment:{attempt.id}", parent_id=current_user.id, student_id=student.id, metadata=metadata)
     db.commit()
     db.refresh(attempt)
     record_assessment_created(db, attempt, current_user, "created")
@@ -336,7 +340,8 @@ def generate_learner_lesson(
         )
         topic = curriculum_context["sub_strand"]
     try:
-        enforce_generation_quota(db, student.id, settings)
+        require_operation_enabled(db, "academic_ai")
+        enforce_generation_quota(db, student.id, settings, question_count=payload.question_count)
     except QuestionGenerationError:
         raise HTTPException(status_code=429, detail="Learning generation limit reached. Please try again later.") from None
 
@@ -393,6 +398,7 @@ def generate_learner_lesson(
     )
     db.add(interaction)
     record_assessment_created(db, attempt, current_user)
+    record_ai_usage(db, operation_type="academic_lesson_generation", request_reference=payload.request_id, parent_id=current_user.parent_id, student_id=student.id, metadata=metadata)
     db.commit()
     db.refresh(attempt)
     return _learning_lesson_payload(attempt, interaction)
@@ -515,7 +521,8 @@ def generate_learner_practice(
     )
 
     try:
-        enforce_generation_quota(db, student.id, settings)
+        require_operation_enabled(db, "learner_practice")
+        enforce_generation_quota(db, student.id, settings, question_count=payload.question_count)
     except QuestionGenerationError:
         raise HTTPException(status_code=429, detail="Practice generation limit reached. Please try again later.") from None
 
@@ -568,6 +575,7 @@ def generate_learner_practice(
     attempt.status = "ready"
     db.add(attempt)
     record_assessment_created(db, attempt, current_user)
+    record_ai_usage(db, operation_type="practice_question_generation", request_reference=payload.request_id, parent_id=current_user.parent_id, student_id=student.id, metadata=metadata)
     db.commit()
     db.refresh(attempt)
     return _learner_assessment_payload(attempt)
