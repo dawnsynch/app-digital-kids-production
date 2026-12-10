@@ -41,7 +41,7 @@ describe('System Admin portal', () => {
       academic_ai_enabled: true, bible_ai_enabled: true, learner_practice_enabled: true,
       parent_assignment_generation_enabled: true, ai_marking_enabled: true,
       pricing_version: 'unconfigured', pricing_currency: 'USD', input_cost_per_million: null,
-      output_cost_per_million: null, updated_at: '2026-12-01T00:00:00Z',
+      cached_input_cost_per_million: null, output_cost_per_million: null, updated_at: '2026-12-01T00:00:00Z',
     })
     vi.spyOn(apiClient, 'updateAdminSettings').mockRejectedValue(new ApiError('Settings changed; reload before retrying', 409))
     render(<AdminSettingsPage />)

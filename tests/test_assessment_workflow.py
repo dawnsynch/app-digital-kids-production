@@ -2,6 +2,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
 from backend.app.database import SessionLocal
 from backend.app.models import AssessmentAttempt, AssessmentAuditEvent
@@ -280,3 +281,40 @@ def test_marking_failure_invalid_output_and_retry(client: TestClient, monkeypatc
         events = db.scalars(select(AssessmentAuditEvent).where(AssessmentAuditEvent.assessment_id == assessment_id)).all()
         assert [event.event_type for event in events].count("marking_failed") == 1
         assert [event.event_type for event in events].count("marking_completed") == 1
+
+
+def test_marking_persistence_failure_recovers_without_result(client: TestClient, monkeypatch):
+    parent, _, learner = _family(client, "Persistence Recovery")
+    assessment = _assessment(client, learner)
+    assessment_id = assessment["assessment_id"]
+    assert client.post(
+        f"/revision/learner/{assessment_id}/submit",
+        json={"request_id": f"submission_{uuid4().hex}", "answers": _answers(assessment)},
+        headers=_headers(learner["access_token"]),
+    ).status_code == 200
+
+    session_class = SessionLocal.class_
+    original_commit = session_class.commit
+
+    def fail_result_commit(session):
+        if any(
+            isinstance(item, AssessmentAttempt) and item.status == "needs_review" and item.result_json
+            for item in session.identity_map.values()
+        ):
+            raise OperationalError("UPDATE assessment_attempts", {}, RuntimeError("database is locked"))
+        return original_commit(session)
+
+    monkeypatch.setattr(session_class, "commit", fail_result_commit)
+    response = client.post(
+        f"/revision/parent/assessments/{assessment_id}/mark",
+        json={"request_id": f"marking_{uuid4().hex}"},
+        headers=_headers(parent["access_token"]),
+    )
+    assert response.status_code == 503
+    assert "could not be saved safely" in response.json()["detail"]
+    with SessionLocal() as db:
+        attempt = db.get(AssessmentAttempt, assessment_id)
+        assert attempt is not None
+        assert attempt.status == "marking_failed"
+        assert attempt.result_json is None
+        assert attempt.marking_version == 0

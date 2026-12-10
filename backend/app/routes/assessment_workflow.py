@@ -4,7 +4,7 @@ from time import perf_counter
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..access import ensure_assessment_access
@@ -24,7 +24,8 @@ from ..schemas import (
 )
 from ..security import require_learner, require_parent
 from ..services.security_controls import ACADEMIC_PURPOSES, AI_PURPOSE, require_student_consent
-from ..services.admin_controls import record_ai_usage, require_operation_enabled
+from ..services.admin_controls import require_operation_enabled
+from ..services.ai_governance import fail_ai_operation, finalize_ai_operation, reserve_ai_operation
 from ..services.openai_service import mark_revision_answers
 from ..services.assignments import as_utc, assignment_audit
 
@@ -410,6 +411,10 @@ def mark_parent_assessment(
     previous_status = attempt.status
     provider, model = _marking_provider()
     started_at = perf_counter()
+    ai_reservation = reserve_ai_operation(
+        operation_type="assessment_marking", request_reference=payload.request_id,
+        parent_id=parent.id, student_id=attempt.student_id,
+    )
     attempt.status = "marking"
     attempt.marking_request_id = payload.request_id
     attempt.marking_requested_at = _utc_now()
@@ -419,6 +424,7 @@ def mark_parent_assessment(
         db.commit()
     except IntegrityError:
         db.rollback()
+        fail_ai_operation(ai_reservation.id, provider_called=False)
         duplicate = db.scalar(select(AssessmentAttempt).where(AssessmentAttempt.marking_request_id == payload.request_id))
         if duplicate and duplicate.id == attempt.id and duplicate.result_json:
             return parent_assessment_detail(assessment_id, db, parent)
@@ -427,6 +433,7 @@ def mark_parent_assessment(
     try:
         result = _validate_result(attempt, mark_revision_answers(_questions(attempt), _stored_answers(attempt)))
     except Exception:
+        fail_ai_operation(ai_reservation.id, provider_called=True)
         db.refresh(attempt)
         attempt.status = "marking_failed"
         attempt.marking_error = "Marking could not be completed safely"
@@ -442,16 +449,31 @@ def mark_parent_assessment(
     attempt.marking_completed_at = _utc_now()
     attempt.status = "needs_review"
     _audit(db, attempt, parent, "marking_completed", "marking", "needs_review", attempt.marking_version)
-    record_ai_usage(
-        db,
-        operation_type="ai_marking",
+    finalize_ai_operation(
+        db, reservation_id=ai_reservation.id,
+        operation_type="assessment_marking",
         request_reference=payload.request_id,
         parent_id=parent.id,
         student_id=attempt.student_id,
         metadata={"model": model, "provider": provider, "prompt_version": "assessment-marking-v1"},
         duration_ms=round((perf_counter() - started_at) * 1000),
     )
-    db.commit()
+    try:
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        fail_ai_operation(ai_reservation.id, provider_called=True, status="persistence_failed")
+        attempt = db.get(AssessmentAttempt, assessment_id)
+        if attempt and attempt.status == "marking" and attempt.marking_request_id == payload.request_id:
+            attempt.status = "marking_failed"
+            attempt.marking_error = "Marking could not be completed safely"
+            _audit(db, attempt, parent, "marking_failed", "marking", "marking_failed", attempt.marking_version + 1)
+            db.commit()
+        raise HTTPException(
+            status_code=503,
+            detail="The AI result could not be saved safely. Your submission is unchanged. Please refresh before retrying.",
+            headers={"Retry-After": "5"},
+        ) from None
     return parent_assessment_detail(assessment_id, db, parent)
 
 

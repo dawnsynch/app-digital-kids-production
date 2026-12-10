@@ -195,6 +195,7 @@ export interface AdminSettings {
   pricing_version: string
   pricing_currency: string
   input_cost_per_million: string | null
+  cached_input_cost_per_million: string | null
   output_cost_per_million: string | null
   updated_at: string
 }
@@ -212,6 +213,76 @@ export interface AdminAIUsage {
   by_operation: Array<{ key: string; requests: number; input_tokens: number | null; output_tokens: number | null; estimated_cost: string | null; cost_complete: boolean }>
   by_model: Array<{ key: string; requests: number; input_tokens: number | null; output_tokens: number | null; estimated_cost: string | null; cost_complete: boolean }>
   highest_consuming_households: Array<{ household_reference: number; requests: number; estimated_cost: string | null; cost_complete: boolean }>
+  quota_denials: number
+  by_learner: Array<{ learner_reference: number; requests: number; estimated_cost: string | null; cost_complete: boolean }>
+}
+
+export interface EffectiveAIValues {
+  household_daily_limit: number
+  learner_daily_limit: number
+  academic_lesson_daily_limit: number
+  practice_daily_limit: number
+  max_practice_questions: number
+  allow_self_directed_generation: boolean
+  allow_bible_generation: boolean
+  household_cost_ceiling_usd: string | null
+  global_daily_spend_ceiling_usd: string | null
+  reset_at: string
+}
+
+export interface AllowanceUsage {
+  total_used: number
+  lessons_used: number
+  practice_used: number
+  household_used: number
+  learner_remaining: number
+  lesson_remaining: number
+  practice_remaining: number
+  household_remaining: number
+  reset_at: string
+}
+
+export interface HouseholdAISettings {
+  version: number
+  daily_generation_limit: number
+  daily_cost_ceiling_usd: string | null
+  effective_daily_generation_limit: number
+  effective_cost_ceiling_usd: string | null
+  platform_daily_generation_maximum: number
+  platform_daily_spend_ceiling_usd: string | null
+}
+
+export interface LearnerAISettings {
+  student_id: number
+  learner_name: string
+  grade: number
+  version: number
+  daily_academic_lesson_limit: number
+  daily_practice_limit: number
+  max_practice_questions: number
+  allow_self_directed_generation: boolean
+  allow_bible_generation: boolean
+  effective: EffectiveAIValues
+  usage: AllowanceUsage
+}
+
+export interface ParentAISettings {
+  household: HouseholdAISettings
+  learners: LearnerAISettings[]
+}
+
+export interface ParentAIUsage {
+  period: 'today' | '7d' | '30d'
+  period_start: string
+  requests: number
+  requests_today: number
+  estimated_cost_usd: string | null
+  cost_complete: boolean
+  quota_denials_today: number
+  by_learner: Array<{ student_id: number; learner_name: string; requests: number; estimated_cost_usd: string | null; cost_complete: boolean }>
+  by_operation: Array<{ operation_type: string; requests: number; estimated_cost_usd: string | null; cost_complete: boolean }>
+  recent: Array<{ id: number; operation_type: string; learner_reference: number | null; provider_status: string; input_tokens: number | null; output_tokens: number | null; cached_input_tokens: number | null; estimated_cost_usd: string | null; cost_available: boolean; created_at: string }>
+  next_cursor: number | null
 }
 
 export interface AdminAuditPage {

@@ -27,7 +27,8 @@ from ..services.bible_catalog import (
     bible_topic,
 )
 from ..services.bible_generation import generate_validated_bible_package
-from ..services.admin_controls import record_ai_usage, require_operation_enabled
+from ..services.admin_controls import require_operation_enabled
+from ..services.ai_governance import fail_ai_operation, finalize_ai_operation, reserve_ai_operation
 from ..services.practice_generation import (
     QUESTION_SCHEMA_VERSION,
     QuestionGenerationError,
@@ -144,6 +145,11 @@ def generate_bible_lesson(
     except QuestionGenerationError:
         raise HTTPException(status_code=429, detail="Bible Learning generation limit reached. Please try again later.") from None
 
+    reservation = reserve_ai_operation(
+        operation_type="bible_lesson_generation", request_reference=payload.request_id,
+        parent_id=current_user.parent_id or 0, student_id=student.id, question_count=payload.question_count,
+    )
+
     # AssessmentAttempt.term is retained for compatibility with the existing
     # workflow. Bible Learning is not presented as CBC or term-aligned.
     attempt = AssessmentAttempt(
@@ -165,6 +171,7 @@ def generate_bible_lesson(
             count=payload.question_count, settings_override=settings,
         )
     except Exception:
+        fail_ai_operation(reservation.id, provider_called=True)
         db.delete(attempt)
         db.commit()
         raise HTTPException(status_code=503, detail="Bible Learning content could not be generated safely. Please try again.") from None
@@ -193,7 +200,11 @@ def generate_bible_lesson(
     )
     db.add(interaction)
     record_assessment_created(db, attempt, current_user)
-    record_ai_usage(db, operation_type="bible_lesson_generation", request_reference=payload.request_id, parent_id=current_user.parent_id, student_id=student.id, metadata=metadata)
+    finalize_ai_operation(
+        db, reservation_id=reservation.id, operation_type="bible_lesson_generation",
+        request_reference=payload.request_id, parent_id=current_user.parent_id or 0,
+        student_id=student.id, metadata=metadata,
+    )
     db.commit()
     db.refresh(attempt)
     return _lesson_payload(attempt, interaction)

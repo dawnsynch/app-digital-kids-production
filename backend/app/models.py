@@ -192,6 +192,7 @@ class SystemSetting(Base):
     pricing_version: Mapped[str] = mapped_column(String(40), nullable=False, default="unconfigured")
     pricing_currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
     input_cost_per_million: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
+    cached_input_cost_per_million: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
     output_cost_per_million: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
@@ -221,6 +222,88 @@ class AIUsageEvent(Base):
     estimated_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
     pricing_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class HouseholdAISetting(Base):
+    __tablename__ = "household_ai_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    parent_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, nullable=False, index=True)
+    daily_generation_limit: Mapped[int] = mapped_column(Integer, nullable=False)
+    daily_cost_ceiling_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class LearnerAISetting(Base):
+    __tablename__ = "learner_ai_settings"
+    __table_args__ = (
+        Index("ix_learner_ai_settings_parent_student", "parent_id", "student_id", unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    parent_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), unique=True, nullable=False, index=True)
+    daily_academic_lesson_limit: Mapped[int] = mapped_column(Integer, nullable=False)
+    daily_practice_limit: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_practice_questions: Mapped[int] = mapped_column(Integer, nullable=False)
+    allow_self_directed_generation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    allow_bible_generation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class AIUsageReservation(Base):
+    __tablename__ = "ai_usage_reservations"
+    __table_args__ = (
+        Index("ix_ai_reservation_parent_created", "parent_id", "created_at"),
+        Index("ix_ai_reservation_student_created", "student_id", "created_at"),
+        Index("ix_ai_reservation_state_expiry", "state", "expires_at"),
+        Index(
+            "uq_ai_reservation_logical_operation",
+            "operation_type",
+            "request_reference",
+            "parent_id",
+            unique=True,
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    operation_type: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    request_reference: Mapped[str] = mapped_column(String(100), nullable=False)
+    parent_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    student_id: Mapped[int | None] = mapped_column(ForeignKey("students.id"), nullable=True, index=True)
+    state: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    request_units: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    reserved_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
+    actual_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
+    denial_code: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+
+
+class AIProviderAttempt(Base):
+    __tablename__ = "ai_provider_attempts"
+    __table_args__ = (
+        Index("ix_ai_provider_attempt_reservation_number", "reservation_id", "attempt_number", unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    reservation_id: Mapped[int] = mapped_column(ForeignKey("ai_usage_reservations.id"), nullable=False, index=True)
+    usage_event_id: Mapped[int | None] = mapped_column(ForeignKey("ai_usage_events.id"), nullable=True, index=True)
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    model: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    provider_request_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cached_input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    provider_retries: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    estimated_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
+    pricing_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 

@@ -62,6 +62,7 @@ def get_or_create_system_settings(
         pricing_version="unconfigured",
         pricing_currency="USD",
         input_cost_per_million=config.openai_input_cost_per_million_usd,
+        cached_input_cost_per_million=config.openai_cached_input_cost_per_million_usd,
         output_cost_per_million=config.openai_output_cost_per_million_usd,
     )
     db.add(row)
@@ -92,6 +93,7 @@ def _settings_or_defaults(db: Session, config: Settings) -> SystemSetting:
         pricing_version="unconfigured",
         pricing_currency="USD",
         input_cost_per_million=config.openai_input_cost_per_million_usd,
+        cached_input_cost_per_million=config.openai_cached_input_cost_per_million_usd,
         output_cost_per_million=config.openai_output_cost_per_million_usd,
     )
 
@@ -173,10 +175,8 @@ def record_ai_usage(
     duration_ms: int | None = None,
 ) -> AIUsageEvent:
     metadata = metadata or {}
-    usage = (
-        metadata.get("token_usage")
-        if isinstance(metadata.get("token_usage"), dict)
-        else {}
+    usage = metadata.get("token_usage") if isinstance(metadata.get("token_usage"), dict) else (
+        metadata.get("usage") if isinstance(metadata.get("usage"), dict) else {}
     )
     row = _settings_or_defaults(db, get_settings())
     input_tokens = (
@@ -196,8 +196,12 @@ def record_ai_usage(
         and row.input_cost_per_million is not None
         and row.output_cost_per_million is not None
     ):
+        cached_tokens = usage.get("cached_input_tokens") if isinstance(usage.get("cached_input_tokens"), int) else 0
+        cached_tokens = min(cached_tokens, input_tokens)
+        cached_price = row.cached_input_cost_per_million or row.input_cost_per_million
         cost = (
-            Decimal(input_tokens) * row.input_cost_per_million
+            Decimal(input_tokens - cached_tokens) * row.input_cost_per_million
+            + Decimal(cached_tokens) * cached_price
             + Decimal(output_tokens) * row.output_cost_per_million
         ) / Decimal(1_000_000)
     event = AIUsageEvent(

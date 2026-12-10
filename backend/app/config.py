@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     max_ai_requests_per_learner_per_day: int = 100
     max_marking_requests_per_parent_per_hour: int = 50
     assignment_publish_reservation_timeout_seconds: int = 300
+    ai_usage_reservation_timeout_seconds: int = 300
     openai_timeout_seconds: int = 60
     openai_retry_count: int = 2
     generation_quality_retry_count: int = 1
@@ -62,6 +63,7 @@ class Settings(BaseSettings):
     max_generated_marking_guide_length: int = 2000
     max_generated_skill_length: int = 240
     openai_input_cost_per_million_usd: Decimal | None = None
+    openai_cached_input_cost_per_million_usd: Decimal | None = None
     openai_output_cost_per_million_usd: Decimal | None = None
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")

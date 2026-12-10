@@ -58,6 +58,20 @@ def _safe_json_loads(raw: str) -> dict[str, Any]:
         raise
 
 
+def _provider_usage_metadata(response: Any) -> dict[str, Any]:
+    usage = getattr(response, "usage", None)
+    input_tokens = getattr(usage, "input_tokens", None)
+    output_tokens = getattr(usage, "output_tokens", None)
+    result: dict[str, Any] = {}
+    if isinstance(input_tokens, int) and isinstance(output_tokens, int):
+        result = {"input_tokens": input_tokens, "output_tokens": output_tokens}
+        details = getattr(usage, "input_tokens_details", None)
+        cached_tokens = getattr(details, "cached_tokens", None)
+        if isinstance(cached_tokens, int):
+            result["cached_input_tokens"] = cached_tokens
+    return result
+
+
 REVISION_SCHEMA = {
     "type": "object",
     "properties": {
@@ -306,16 +320,15 @@ Rules:
 - Number question ids from 1 to {count}.
 """
     payload, response = _responses_json_with_response(system_prompt, user_prompt, "revision_questions", REVISION_SCHEMA)
-    usage = getattr(response, "usage", None)
     metadata: dict[str, Any] = {
         "provider": "openai",
         "model": settings.openai_model,
         "prompt_version": "phase4a1-revision-v1",
+        "provider_request_id": getattr(response, "id", None),
     }
-    input_tokens = getattr(usage, "input_tokens", None)
-    output_tokens = getattr(usage, "output_tokens", None)
-    if isinstance(input_tokens, int) and isinstance(output_tokens, int):
-        metadata["usage"] = {"input_tokens": input_tokens, "output_tokens": output_tokens}
+    usage_metadata = _provider_usage_metadata(response)
+    if usage_metadata:
+        metadata["usage"] = usage_metadata
     return ProviderQuestionGeneration(payload, metadata)
 
 
@@ -352,14 +365,13 @@ def generate_learning_package(
         "verified_curriculum_context": curriculum_context,
     }, ensure_ascii=False)
     payload, response = _responses_json_with_response(system_prompt, user_prompt, "learning_package", LEARNING_PACKAGE_SCHEMA)
-    usage = getattr(response, "usage", None)
     metadata: dict[str, Any] = {
         "provider": "openai", "model": settings.openai_model, "prompt_version": "phase4a3-learning-v1",
+        "provider_request_id": getattr(response, "id", None),
     }
-    input_tokens = getattr(usage, "input_tokens", None)
-    output_tokens = getattr(usage, "output_tokens", None)
-    if isinstance(input_tokens, int) and isinstance(output_tokens, int):
-        metadata["usage"] = {"input_tokens": input_tokens, "output_tokens": output_tokens}
+    usage_metadata = _provider_usage_metadata(response)
+    if usage_metadata:
+        metadata["usage"] = usage_metadata
     return ProviderQuestionGeneration(payload, metadata)
 
 
@@ -396,14 +408,13 @@ def generate_bible_learning_package(
     payload, response = _responses_json_with_response(
         system_prompt, user_prompt, "bible_learning_package", BIBLE_LEARNING_PACKAGE_SCHEMA,
     )
-    usage = getattr(response, "usage", None)
     metadata: dict[str, Any] = {
         "provider": "openai", "model": settings.openai_model, "prompt_version": "phase4c1-bible-v1",
+        "provider_request_id": getattr(response, "id", None),
     }
-    input_tokens = getattr(usage, "input_tokens", None)
-    output_tokens = getattr(usage, "output_tokens", None)
-    if isinstance(input_tokens, int) and isinstance(output_tokens, int):
-        metadata["usage"] = {"input_tokens": input_tokens, "output_tokens": output_tokens}
+    usage_metadata = _provider_usage_metadata(response)
+    if usage_metadata:
+        metadata["usage"] = usage_metadata
     return ProviderQuestionGeneration(payload, metadata)
 
 

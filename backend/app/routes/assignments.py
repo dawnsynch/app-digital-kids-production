@@ -20,7 +20,8 @@ from ..schemas import (
 )
 from ..security import require_parent
 from ..services.security_controls import ACADEMIC_PURPOSES, AI_PURPOSE, require_student_consent
-from ..services.admin_controls import record_ai_usage, require_operation_enabled
+from ..services.admin_controls import require_operation_enabled
+from ..services.ai_governance import fail_ai_operation, finalize_ai_operation, reserve_ai_operation
 from ..services.assignments import (
     as_utc,
     assignment_audit,
@@ -391,6 +392,11 @@ def publish_assignment(
     except QuestionGenerationError:
         raise HTTPException(status_code=429, detail="Practice generation limit reached. Please try again later.")
 
+    ai_reservation = reserve_ai_operation(
+        operation_type="parent_assignment_generation", request_reference=payload.request_id,
+        parent_id=parent.id, student_id=assignment.student_id, question_count=assignment.question_count,
+    )
+
     reserved_at = utc_now()
     changed = db.execute(
         update(Assignment)
@@ -404,6 +410,7 @@ def publish_assignment(
         .execution_options(synchronize_session=False)
     )
     if changed.rowcount != 1:
+        fail_ai_operation(ai_reservation.id, provider_called=False)
         db.rollback()
         raise HTTPException(status_code=409, detail="Assignment publication is already in progress")
     db.expire_all()
@@ -413,6 +420,7 @@ def publish_assignment(
     try:
         db.commit()
     except IntegrityError:
+        fail_ai_operation(ai_reservation.id, provider_called=False)
         db.rollback()
         raise HTTPException(status_code=409, detail="Publication request ID was already used") from None
 
@@ -428,6 +436,7 @@ def publish_assignment(
         )
         questions, metadata = generation_parts(generated)
     except Exception as exc:
+        fail_ai_operation(ai_reservation.id, provider_called=True)
         db.rollback()
         assignment = db.get(Assignment, assignment_id)
         if assignment and assignment.status == "draft" and assignment.publish_request_id == payload.request_id:
@@ -472,7 +481,11 @@ def publish_assignment(
     try:
         db.flush()
         record_assessment_created(db, attempt, parent)
-        record_ai_usage(db, operation_type="parent_assignment_generation", request_reference=payload.request_id, parent_id=parent.id, student_id=assignment.student_id, metadata=metadata)
+        finalize_ai_operation(
+            db, reservation_id=ai_reservation.id, operation_type="parent_assignment_generation",
+            request_reference=payload.request_id, parent_id=parent.id,
+            student_id=assignment.student_id, metadata=metadata,
+        )
         assignment.assessment_id = attempt.id
         assignment.status = "assigned"
         assignment.published_at = now

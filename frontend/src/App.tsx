@@ -36,6 +36,8 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import ParentSecurityPage from './pages/ParentSecurityPage'
 import ParentPrivacyPage from './pages/ParentPrivacyPage'
+import ParentAIControlsPage from './pages/ParentAIControlsPage'
+import ParentAIUsagePage from './pages/ParentAIUsagePage'
 import AdminSignInPage from './pages/AdminSignInPage'
 import AdminLayout from './components/admin/AdminLayout'
 import {
@@ -80,6 +82,8 @@ export default function App() {
             <Route path="progress" element={<ParentProgressPage />} />
             <Route path="security" element={<ParentSecurityPage />} />
             <Route path="privacy" element={<ParentPrivacyPage />} />
+            <Route path="ai-controls" element={<ParentAIControlsPage />} />
+            <Route path="ai-usage" element={<ParentAIUsagePage />} />
           </Route>
         </Route>
         <Route element={<ParentAuthLayout />}>

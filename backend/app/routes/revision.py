@@ -3,6 +3,7 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from typing import Literal
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import String, and_, cast, func, literal, or_, select
@@ -43,7 +44,8 @@ from ..services.learning_generation import (
     validate_topic,
 )
 from ..services.openai_service import generate_revision_questions
-from ..services.admin_controls import record_ai_usage, require_operation_enabled
+from ..services.admin_controls import require_operation_enabled
+from ..services.ai_governance import fail_ai_operation, finalize_ai_operation, reserve_ai_operation
 from ..services.security_controls import ACADEMIC_PURPOSES, AI_PURPOSE, require_student_consent
 from ..services.practice_generation import (
     CURRICULUM_CATALOG_VERSION,
@@ -80,6 +82,11 @@ def generate_revision(
         required_purposes.add(AI_PURPOSE)
     require_student_consent(db, student.id, required_purposes)
     require_operation_enabled(db, "academic_ai")
+    request_reference = f"legacy-revision:{uuid4().hex}"
+    reservation = reserve_ai_operation(
+        operation_type="academic_question_generation", request_reference=request_reference,
+        parent_id=current_user.id, student_id=student.id, question_count=payload.question_count,
+    )
     try:
         enforce_generation_quota(db, student.id, settings, question_count=payload.question_count)
         generated = generate_validated_questions(
@@ -97,12 +104,15 @@ def generate_revision(
         )
         questions, metadata = generation_parts(generated)
     except HTTPException:
+        fail_ai_operation(reservation.id, provider_called=True)
         raise
     except QuestionGenerationError as exc:
+        fail_ai_operation(reservation.id, provider_called=True)
         if exc.category == "quota_exceeded":
             raise HTTPException(status_code=429, detail="Practice generation limit reached. Please try again later.") from None
         raise HTTPException(status_code=503, detail="Questions could not be generated safely. Please try again.") from None
     except Exception:
+        fail_ai_operation(reservation.id, provider_called=True)
         raise HTTPException(status_code=503, detail="Questions could not be generated safely. Please try again.") from None
 
     attempt = AssessmentAttempt(
@@ -122,7 +132,10 @@ def generate_revision(
     )
     db.add(attempt)
     db.flush()
-    record_ai_usage(db, operation_type="academic_question_generation", request_reference=f"assessment:{attempt.id}", parent_id=current_user.id, student_id=student.id, metadata=metadata)
+    finalize_ai_operation(
+        db, reservation_id=reservation.id, operation_type="academic_question_generation",
+        request_reference=request_reference, parent_id=current_user.id, student_id=student.id, metadata=metadata,
+    )
     db.commit()
     db.refresh(attempt)
     record_assessment_created(db, attempt, current_user, "created")
@@ -345,6 +358,11 @@ def generate_learner_lesson(
     except QuestionGenerationError:
         raise HTTPException(status_code=429, detail="Learning generation limit reached. Please try again later.") from None
 
+    reservation = reserve_ai_operation(
+        operation_type="academic_lesson_generation", request_reference=payload.request_id,
+        parent_id=current_user.parent_id or 0, student_id=student.id, question_count=payload.question_count,
+    )
+
     attempt = AssessmentAttempt(
         student_id=student.id, grade=student.grade, term=payload.term, subject=subject["name"], topic=topic,
         difficulty=payload.difficulty, question_count=payload.question_count, questions_json="[]",
@@ -367,10 +385,12 @@ def generate_learner_lesson(
             settings_override=settings,
         )
     except HTTPException:
+        fail_ai_operation(reservation.id, provider_called=True)
         db.delete(attempt)
         db.commit()
         raise
     except Exception:
+        fail_ai_operation(reservation.id, provider_called=True)
         db.delete(attempt)
         db.commit()
         raise HTTPException(status_code=503, detail="Learning content could not be generated safely. Please try again.") from None
@@ -398,7 +418,11 @@ def generate_learner_lesson(
     )
     db.add(interaction)
     record_assessment_created(db, attempt, current_user)
-    record_ai_usage(db, operation_type="academic_lesson_generation", request_reference=payload.request_id, parent_id=current_user.parent_id, student_id=student.id, metadata=metadata)
+    finalize_ai_operation(
+        db, reservation_id=reservation.id, operation_type="academic_lesson_generation",
+        request_reference=payload.request_id, parent_id=current_user.parent_id or 0,
+        student_id=student.id, metadata=metadata,
+    )
     db.commit()
     db.refresh(attempt)
     return _learning_lesson_payload(attempt, interaction)
@@ -526,6 +550,11 @@ def generate_learner_practice(
     except QuestionGenerationError:
         raise HTTPException(status_code=429, detail="Practice generation limit reached. Please try again later.") from None
 
+    reservation = reserve_ai_operation(
+        operation_type="practice_question_generation", request_reference=payload.request_id,
+        parent_id=current_user.parent_id or 0, student_id=student.id, question_count=payload.question_count,
+    )
+
     attempt = AssessmentAttempt(
         student_id=student.id,
         grade=student.grade,
@@ -561,6 +590,7 @@ def generate_learner_practice(
         )
         questions, metadata = generation_parts(generated)
     except Exception:
+        fail_ai_operation(reservation.id, provider_called=True)
         # Provider/network diagnostics stay server-side; learners receive stable safe copy.
         db.delete(attempt)
         db.commit()
@@ -575,7 +605,11 @@ def generate_learner_practice(
     attempt.status = "ready"
     db.add(attempt)
     record_assessment_created(db, attempt, current_user)
-    record_ai_usage(db, operation_type="practice_question_generation", request_reference=payload.request_id, parent_id=current_user.parent_id, student_id=student.id, metadata=metadata)
+    finalize_ai_operation(
+        db, reservation_id=reservation.id, operation_type="practice_question_generation",
+        request_reference=payload.request_id, parent_id=current_user.parent_id or 0,
+        student_id=student.id, metadata=metadata,
+    )
     db.commit()
     db.refresh(attempt)
     return _learner_assessment_payload(attempt)

@@ -99,6 +99,7 @@ class SystemSettingsOut(BaseModel):
     pricing_version: str
     pricing_currency: str
     input_cost_per_million: Decimal | None
+    cached_input_cost_per_million: Decimal | None
     output_cost_per_million: Decimal | None
     updated_at: datetime
 
@@ -127,6 +128,7 @@ class SystemSettingsUpdate(BaseModel):
     ai_marking_enabled: bool | None = None
     pricing_version: str | None = Field(default=None, min_length=2, max_length=40)
     input_cost_per_million: Decimal | None = Field(default=None, ge=0, le=1000)
+    cached_input_cost_per_million: Decimal | None = Field(default=None, ge=0, le=1000)
     output_cost_per_million: Decimal | None = Field(default=None, ge=0, le=1000)
 
 
@@ -163,6 +165,8 @@ class AIUsagePage(BaseModel):
     by_operation: list[dict]
     by_model: list[dict]
     highest_consuming_households: list[dict]
+    quota_denials: int
+    by_learner: list[dict]
 
 
 class AdminAuditItem(BaseModel):

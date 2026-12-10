@@ -95,6 +95,11 @@ def generation_metadata(
         input_tokens, output_tokens = usage.get("input_tokens"), usage.get("output_tokens")
         if isinstance(input_tokens, int) and isinstance(output_tokens, int):
             result["token_usage"] = {"input_tokens": input_tokens, "output_tokens": output_tokens}
+            cached_tokens = usage.get("cached_input_tokens")
+            if isinstance(cached_tokens, int):
+                result["token_usage"]["cached_input_tokens"] = cached_tokens
+            if provider_metadata.get("provider_request_id"):
+                result["provider_request_id"] = str(provider_metadata["provider_request_id"])
             if settings.openai_input_cost_per_million_usd is not None and settings.openai_output_cost_per_million_usd is not None:
                 cost = (Decimal(input_tokens) * settings.openai_input_cost_per_million_usd + Decimal(output_tokens) * settings.openai_output_cost_per_million_usd) / Decimal(1_000_000)
                 result["estimated_cost_usd"] = str(cost.quantize(Decimal("0.000001")))

@@ -26,6 +26,7 @@ from ..config import get_settings
 from ..database import get_db
 from ..models import (
     AIUsageEvent,
+    AIUsageReservation,
     GuardianVerification,
     LearnerHandoff,
     LearnerSession,
@@ -45,7 +46,7 @@ from ..services.security_controls import (
 )
 
 router = APIRouter(prefix="/admin", tags=["system admin"])
-EXPECTED_SCHEMA_REVISION = "20261203_08"
+EXPECTED_SCHEMA_REVISION = "20261204_09"
 PERIOD_DAYS = {"today": 0, "7d": 7, "30d": 30}
 
 
@@ -606,6 +607,7 @@ def _settings_out(db: Session, row: SystemSetting) -> dict:
         "pricing_version": row.pricing_version,
         "pricing_currency": row.pricing_currency,
         "input_cost_per_million": row.input_cost_per_million,
+        "cached_input_cost_per_million": row.cached_input_cost_per_million,
         "output_cost_per_million": row.output_cost_per_million,
         "updated_at": row.updated_at,
     }
@@ -647,6 +649,7 @@ def settings_update(
         "ai_marking_enabled",
         "pricing_version",
         "input_cost_per_million",
+        "cached_input_cost_per_million",
         "output_cost_per_million",
     }
     increases = {
@@ -800,6 +803,21 @@ def ai_usage(
         .order_by(func.sum(AIUsageEvent.estimated_cost).desc())
         .limit(10)
     ).all()
+    learner_rows = db.execute(
+        select(
+            AIUsageEvent.student_id,
+            func.count(AIUsageEvent.id),
+            func.sum(AIUsageEvent.estimated_cost),
+            func.count(AIUsageEvent.id).filter(AIUsageEvent.estimated_cost.is_(None)),
+        )
+        .where(*filters, AIUsageEvent.student_id.is_not(None))
+        .group_by(AIUsageEvent.student_id)
+        .order_by(func.count(AIUsageEvent.id).desc())
+        .limit(20)
+    ).all()
+    quota_denials = db.scalar(
+        select(func.count(AIUsageReservation.id)).where(AIUsageReservation.state == "denied")
+    ) or 0
     items = [
         {
             "id": item.id,
@@ -842,6 +860,16 @@ def ai_usage(
                 "cost_complete": missing == 0,
             }
             for parent_id, count, row_cost, missing in household_rows
+        ],
+        "quota_denials": quota_denials,
+        "by_learner": [
+            {
+                "learner_reference": student_id,
+                "requests": count,
+                "estimated_cost": row_cost,
+                "cost_complete": missing == 0,
+            }
+            for student_id, count, row_cost, missing in learner_rows
         ],
     }
 

@@ -64,6 +64,9 @@ import type {
   AdminParent,
   AdminSettings,
   AdminSystemHealth,
+  ParentAISettings,
+  ParentAIUsage,
+  LearnerAISettings,
 } from './types'
 
 type RequestOptions = Omit<RequestInit, 'body'> & { body?: unknown }
@@ -114,8 +117,10 @@ export class ApiClient {
       const validationMessage = Array.isArray(detail)
         ? detail.find((item): item is { msg: string } => Boolean(item && typeof item === 'object' && 'msg' in item && typeof item.msg === 'string'))?.msg
         : undefined
+      const structuredMessage = typeof detail === 'object' && detail && 'message' in detail && typeof detail.message === 'string'
+        ? detail.message : undefined
       throw new ApiError(
-        typeof detail === 'string' ? detail : validationMessage || response.statusText || 'Request failed',
+        typeof detail === 'string' ? detail : structuredMessage || validationMessage || response.statusText || 'Request failed',
         response.status,
         detail,
         Number(response.headers.get('Retry-After')) || undefined,
@@ -224,6 +229,15 @@ export class ApiClient {
     if (options.recentLimit) query.set('recent_limit', String(options.recentLimit))
     return this.request<ParentDashboardResponse>(`/parent/dashboard${query.size ? `?${query}` : ''}`)
   }
+  parentAISettings = () => this.request<ParentAISettings>('/parent/ai/settings')
+  updateHouseholdAISettings = (payload: { expected_version: number; daily_generation_limit: number; daily_cost_ceiling_usd: string | null; reason: string }) =>
+    this.request<ParentAISettings['household']>('/parent/ai/settings/household', { method: 'PATCH', body: payload })
+  updateLearnerAISettings = (studentId: number, payload: { expected_version: number; daily_academic_lesson_limit: number; daily_practice_limit: number; max_practice_questions: number; allow_self_directed_generation: boolean; allow_bible_generation: boolean; reason: string }) =>
+    this.request<LearnerAISettings>(`/parent/ai/settings/learners/${studentId}`, { method: 'PATCH', body: payload })
+  resetLearnerAISettings = (studentId: number, expectedVersion: number) =>
+    this.request<LearnerAISettings>(`/parent/ai/settings/learners/${studentId}/reset?expected_version=${expectedVersion}`, { method: 'POST' })
+  parentAIUsage = (period: 'today' | '7d' | '30d' = 'today', cursor?: number) =>
+    this.request<ParentAIUsage>(`/parent/ai/usage?period=${period}${cursor ? `&cursor=${cursor}` : ''}`)
   parentAssessment = (assessmentId: number) =>
     this.request<ParentAssessmentDetail>(`/revision/parent/assessments/${assessmentId}`)
   parentAssignmentOptions = (studentId: number, signal?: AbortSignal) =>
