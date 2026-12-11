@@ -1,13 +1,20 @@
+from decimal import Decimal
 from functools import lru_cache
+
 from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from decimal import Decimal
 
 
 class Settings(BaseSettings):
     app_name: str = "Digital Kids Assistant"
     app_env: str = "development"
     database_url: str = "sqlite:///./data/digital_kids_assistant.db"
+    database_pool_size: int = Field(default=10, ge=1, le=100)
+    database_max_overflow: int = Field(default=20, ge=0, le=200)
+    database_pool_timeout_seconds: int = Field(default=15, ge=1, le=120)
+    database_connect_timeout_seconds: int = Field(default=10, ge=1, le=60)
+    database_statement_timeout_ms: int = Field(default=30000, ge=1000, le=300000)
+    database_lock_timeout_ms: int = Field(default=5000, ge=100, le=60000)
     api_base_url: str = "http://localhost:8000"
     public_api_url: str = "http://localhost:8000"
     openai_api_key: str | None = None
@@ -86,6 +93,17 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_requirements(self):
+        database_scheme = self.database_url.split(":", 1)[0].lower()
+        if database_scheme == "postgres":
+            self.database_url = "postgresql+psycopg" + self.database_url[len("postgres"):]
+            database_scheme = "postgresql+psycopg"
+        elif database_scheme == "postgresql":
+            self.database_url = "postgresql+psycopg" + self.database_url[len("postgresql"):]
+            database_scheme = "postgresql+psycopg"
+        if database_scheme not in {"sqlite", "postgresql+psycopg"}:
+            raise ValueError("DATABASE_URL must use sqlite or postgresql+psycopg")
+        if self.app_env == "production" and database_scheme != "postgresql+psycopg":
+            raise ValueError("Production requires an explicit PostgreSQL DATABASE_URL")
         if self.app_env == "production" and not self.mock_ai_mode and not self.openai_api_key:
             raise ValueError("OPENAI_API_KEY is required when MOCK_AI_MODE is false in production")
         if self.app_env == "production" and not self.frontend_base_url.startswith("https://"):

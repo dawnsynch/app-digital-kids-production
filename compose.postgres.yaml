@@ -1,0 +1,24 @@
+name: digital-kids-phase3d4
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PHASE3D4_POSTGRES_USER:-digital_kids}
+      POSTGRES_PASSWORD: ${PHASE3D4_POSTGRES_PASSWORD:?Set PHASE3D4_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${PHASE3D4_POSTGRES_DB:-digital_kids_test_phase3d4}
+    ports:
+      - "127.0.0.1:${PHASE3D4_POSTGRES_PORT:-55432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+    volumes:
+      # PostgreSQL 18+ stores major-version-specific clusters below this path.
+      - phase3d4_postgres_data:/var/lib/postgresql
+
+volumes:
+  phase3d4_postgres_data:

@@ -6,7 +6,19 @@ import { fileURLToPath } from 'node:url'
 
 const e2eDirectory = mkdtempSync(join(tmpdir(), 'digital-kids-playwright-'))
 const databasePath = join(e2eDirectory, 'e2e.db')
-const databaseUrl = `sqlite:///${databasePath}`
+const requestedDatabaseUrl = process.env.PLAYWRIGHT_DATABASE_URL
+let databaseUrl = `sqlite:///${databasePath}`
+if (requestedDatabaseUrl) {
+  const parsed = new URL(requestedDatabaseUrl.replace('postgresql+psycopg://', 'postgresql://'))
+  if (parsed.protocol !== 'postgresql:') throw new Error('PLAYWRIGHT_DATABASE_URL must use PostgreSQL')
+  if (!['127.0.0.1', 'localhost', 'postgres'].includes(parsed.hostname)) {
+    throw new Error('Playwright PostgreSQL is restricted to an approved local host')
+  }
+  if (!parsed.pathname.slice(1).startsWith('digital_kids_test_')) {
+    throw new Error('Playwright PostgreSQL database names must start with digital_kids_test_')
+  }
+  databaseUrl = requestedDatabaseUrl
+}
 const python = process.env.PYTHON_EXECUTABLE || 'python'
 const apiPort = Number(process.env.PLAYWRIGHT_API_PORT || 8010)
 const webPort = Number(process.env.PLAYWRIGHT_WEB_PORT || 5174)
@@ -20,7 +32,7 @@ if (apiPort === webPort) {
   throw new Error('Playwright API and web ports must be different')
 }
 const activeDatabaseDirectory = resolve(fileURLToPath(new URL('../data/', import.meta.url)))
-if (resolve(databasePath).startsWith(`${activeDatabaseDirectory}/`)) {
+if (!requestedDatabaseUrl && resolve(databasePath).startsWith(`${activeDatabaseDirectory}/`)) {
   throw new Error('Playwright must not use the active application database')
 }
 

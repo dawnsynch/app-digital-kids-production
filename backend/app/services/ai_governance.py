@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
@@ -7,7 +8,7 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -190,6 +191,19 @@ def _recover_expired(db: Session, now: datetime) -> None:
     )
 
 
+def _advisory_lock_key(scope: str) -> int:
+    """Return a stable signed bigint suitable for pg_advisory_xact_lock."""
+    return int.from_bytes(hashlib.blake2b(scope.encode("utf-8"), digest_size=8).digest(), "big", signed=True)
+
+
+def _serialize_reservation_checks(db: Session, parent_id: int) -> None:
+    """Serialize global then household quota checks for the short reservation transaction."""
+    if not db.bind or db.bind.dialect.name != "postgresql":
+        return
+    for scope in ("ai-reservation:global", f"ai-reservation:household:{parent_id}"):
+        db.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": _advisory_lock_key(scope)})
+
+
 def _deny(
     db: Session, *, operation_type: str, request_reference: str, parent_id: int, student_id: int | None,
     code: str, message: str, reset_at: datetime | None = None, status_code: int = 429,
@@ -216,6 +230,8 @@ def reserve_ai_operation(
     with SessionLocal() as db:
         if db.bind and db.bind.dialect.name == "sqlite":
             db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        else:
+            _serialize_reservation_checks(db, parent_id)
         existing = db.scalar(select(AIUsageReservation).where(
             AIUsageReservation.operation_type == operation_type,
             AIUsageReservation.request_reference == request_reference[:100],
