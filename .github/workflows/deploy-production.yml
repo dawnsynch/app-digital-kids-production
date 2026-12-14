@@ -1,0 +1,57 @@
+name: Deploy production with approval
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Full 40-character SHA accepted in staging
+        required: true
+      change_reference:
+        description: Approved production change/ticket reference
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Configure required reviewers and protected secrets on this environment.
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_sha }}
+      - name: Validate approved immutable release
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          CHANGE_REFERENCE: ${{ inputs.change_reference }}
+        run: |
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ -n "$CHANGE_REFERENCE" ]]
+      - name: Normalize GHCR image prefix
+        id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: echo "prefix=ghcr.io/$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+      - name: Install restricted deploy key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+      - name: Pin target host key
+        env:
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: install -m 0700 -d ~/.ssh && printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 0600 ~/.ssh/known_hosts
+      - name: Deploy accepted production release
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          SSH_TARGET: ${{ secrets.DEPLOY_SSH_TARGET }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          RUNTIME_ENV_FILE: ${{ secrets.RUNTIME_ENV_FILE }}
+          IMAGE_PREFIX: ${{ steps.image.outputs.prefix }}
+        run: |
+          ssh "$SSH_TARGET" "cd '$DEPLOY_PATH' && RUNTIME_ENV_FILE='$RUNTIME_ENV_FILE' DEPLOY_ENV=production RELEASE_REF='$RELEASE_SHA' API_IMAGE='${IMAGE_PREFIX}-api:sha-${RELEASE_SHA}' WEB_IMAGE='${IMAGE_PREFIX}-web:sha-${RELEASE_SHA}' PROXY_IMAGE='${IMAGE_PREFIX}-proxy:sha-${RELEASE_SHA}' POSTGRES_IMAGE='${IMAGE_PREFIX}-postgres:sha-${RELEASE_SHA}' ./deployment/scripts/deploy.sh"

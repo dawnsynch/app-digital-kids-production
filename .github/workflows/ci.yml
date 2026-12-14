@@ -1,0 +1,180 @@
+name: CI quality gates
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-and-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7-alpine
+        env:
+          POSTGRES_USER: digital_kids_ci
+          POSTGRES_PASSWORD: ci-postgres-password
+          POSTGRES_DB: digital_kids_test_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U digital_kids_ci -d digital_kids_test_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://digital_kids_ci:ci-postgres-password@127.0.0.1:5432/digital_kids_test_ci
+      DATABASE_URL: postgresql+psycopg://digital_kids_ci:ci-postgres-password@127.0.0.1:5432/digital_kids_test_ci
+      APP_ENV: test
+      JWT_SECRET_KEY: ci-only-not-production
+      MOCK_AI_MODE: "true"
+      LIVE_AI_PROCESSING_ENABLED: "false"
+      OPENAI_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install --requirement requirements.txt --requirement requirements-migrations.txt
+      - name: SQLite backend regression
+        env:
+          TEST_DATABASE_URL: ""
+          DATABASE_URL: sqlite:////tmp/digital-kids-ci-sqlite.db
+        run: python -m pytest -q
+      - name: PostgreSQL backend regression and concurrency coverage
+        run: python -m pytest -q
+      - name: Clean PostgreSQL migration and ORM comparison
+        env:
+          SCHEMA_DATABASE_URL: postgresql+psycopg://digital_kids_ci:ci-postgres-password@127.0.0.1:5432/digital_kids_test_schema_ci
+        run: |
+          python - <<'PY'
+          import psycopg
+          connection = psycopg.connect(
+              "postgresql://digital_kids_ci:ci-postgres-password@127.0.0.1:5432/postgres",
+              autocommit=True,
+          )
+          connection.execute("CREATE DATABASE digital_kids_test_schema_ci")
+          connection.close()
+          PY
+          DATABASE_URL="$SCHEMA_DATABASE_URL" alembic upgrade head
+          DATABASE_URL="$SCHEMA_DATABASE_URL" python scripts/postgres_schema_check.py --target-url "$SCHEMA_DATABASE_URL"
+
+  frontend-and-browser:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7-alpine
+        env:
+          POSTGRES_USER: digital_kids_ci
+          POSTGRES_PASSWORD: ci-postgres-password
+          POSTGRES_DB: digital_kids_test_playwright_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U digital_kids_ci -d digital_kids_test_playwright_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install --requirement ../requirements.txt --requirement ../requirements-migrations.txt
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Full Playwright regression against isolated PostgreSQL
+        env:
+          CI: "true"
+          PLAYWRIGHT_DATABASE_URL: postgresql+psycopg://digital_kids_ci:ci-postgres-password@127.0.0.1:5432/digital_kids_test_playwright_ci
+          PLAYWRIGHT_API_PORT: "8010"
+          PLAYWRIGHT_WEB_PORT: "5174"
+        run: npm run test:e2e
+      - name: Upload Playwright evidence on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-${{ github.sha }}
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7
+
+  security-and-deployment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: pip install ruff pip-audit
+      - name: Python correctness profile
+        run: ruff check backend tests scripts --select E9,F63,F7,F82
+      - name: Python dependency audit
+        run: pip-audit --requirement requirements.txt && pip-audit --requirement requirements-migrations.txt
+      - name: Node dependency audit
+        working-directory: frontend
+        run: npm ci --ignore-scripts && npm audit --audit-level=critical
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Deployment script syntax
+        run: bash -n deployment/scripts/*.sh
+      - name: Validate production and staging Compose rendering
+        env:
+          COMPOSE_PROJECT_NAME: digital-kids-ci-production
+          RUNTIME_ENV_FILE: deployment/env/production.env.example
+          RELEASE_REF: 0000000000000000000000000000000000000000
+          API_IMAGE: ghcr.io/example/digital-kids-api:sha-0000000000000000000000000000000000000000
+          WEB_IMAGE: ghcr.io/example/digital-kids-web:sha-0000000000000000000000000000000000000000
+          PROXY_IMAGE: ghcr.io/example/digital-kids-proxy:sha-0000000000000000000000000000000000000000
+          POSTGRES_IMAGE: ghcr.io/example/digital-kids-postgres:sha-0000000000000000000000000000000000000000
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-not-production
+          POSTGRES_DB: digital_kids_test_compose
+          TLS_CERT_PATH: /tmp/test-cert.pem
+          TLS_KEY_PATH: /tmp/test-key.pem
+        run: |
+          docker compose -f docker-compose.prod.yml config --quiet
+          DEPLOY_ENV=staging COMPOSE_PROJECT_NAME=digital-kids-ci-staging docker compose -f docker-compose.prod.yml -f docker-compose.staging.yml config --quiet
+
+  ci-required:
+    if: always()
+    needs: [backend-and-postgres, frontend-and-browser, security-and-deployment]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce every required gate
+        env:
+          BACKEND_RESULT: ${{ needs.backend-and-postgres.result }}
+          FRONTEND_RESULT: ${{ needs.frontend-and-browser.result }}
+          SECURITY_RESULT: ${{ needs.security-and-deployment.result }}
+        run: |
+          test "$BACKEND_RESULT" = success
+          test "$FRONTEND_RESULT" = success
+          test "$SECURITY_RESULT" = success

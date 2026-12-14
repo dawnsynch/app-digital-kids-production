@@ -1,0 +1,14 @@
+services:
+  reverse-proxy:
+    ports:
+      - "${PUBLIC_BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8080}:80"
+      - "${PUBLIC_BIND_ADDRESS:-127.0.0.1}:${HTTPS_PORT:-8443}:443"
+
+  api:
+    environment:
+      APP_ENV: staging
+      API_WORKERS: ${API_WORKERS:-1}
+
+  postgres:
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-digital_kids_staging}
