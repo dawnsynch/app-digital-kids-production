@@ -61,6 +61,7 @@ export default function ParentSignInPage() {
         <button className="parent-auth-button" type="submit" disabled={loading}>{loading ? 'Signing In…' : 'Sign In'} <ArrowRightIcon size={18} /></button>
       </form>
       <p className="parent-auth-card__footer">New to Digital Kids? <Link to="/parent/register">Create Parent Account</Link></p>
+      <p className="parent-auth-card__footer">Learning on your own? <Link to="/learner/sign-in">Learner Login</Link></p>
       <div className="parent-auth-secure"><ShieldCheckIcon size={28} /><div><strong>Secure parent-managed access</strong><span>You are in control of your child’s learning.</span></div></div>
     </AuthCard>
   )

@@ -14,6 +14,7 @@ import ProgressPage from './pages/ProgressPage'
 import SettingsPage from './pages/SettingsPage'
 import ParentAuthLayout from './components/parent-auth/ParentAuthLayout'
 import LearnerPinPage from './pages/LearnerPinPage'
+import LearnerSignInPage from './pages/LearnerSignInPage'
 import ParentGetStartedPage from './pages/ParentGetStartedPage'
 import ParentRegisterPage from './pages/ParentRegisterPage'
 import ParentSelectLearnerPage from './pages/ParentSelectLearnerPage'
@@ -87,6 +88,7 @@ export default function App() {
           </Route>
         </Route>
         <Route element={<ParentAuthLayout />}>
+          <Route path="/learner/sign-in" element={<LearnerSignInPage />} />
           <Route path="/learner/pin" element={<LearnerPinPage />} />
         </Route>
         <Route element={<LearnerRoute />}>

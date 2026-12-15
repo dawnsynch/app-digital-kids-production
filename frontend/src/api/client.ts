@@ -166,9 +166,17 @@ export class ApiClient {
     this.request<LearnerAccessStatus>(`/students/${studentId}/learner-pin`, { method: 'POST', body: { parent_password: parentPassword, pin } })
   disableLearnerPin = (studentId: number, parentPassword: string) =>
     this.request<LearnerAccessStatus>(`/students/${studentId}/learner-pin/disable`, { method: 'POST', body: { parent_password: parentPassword } })
+  rotateLearnerLoginId = (studentId: number, parentPassword: string) =>
+    this.request<LearnerAccessStatus>(`/students/${studentId}/learner-login-id/rotate`, { method: 'POST', body: { parent_password: parentPassword } })
+  setIndependentLearnerAccess = (studentId: number, parentPassword: string, enabled: boolean) =>
+    this.request<LearnerAccessStatus>(`/students/${studentId}/learner-independent-access`, { method: 'POST', body: { parent_password: parentPassword, enabled } })
+  revokeLearnerSessions = (studentId: number, parentPassword: string) =>
+    this.request<LearnerAccessStatus>(`/students/${studentId}/learner-sessions/revoke`, { method: 'POST', body: { parent_password: parentPassword } })
   createLearnerHandoff = (studentId: number) => this.request<LearnerHandoff>(`/students/${studentId}/learner-handoff`, { method: 'POST' })
   redeemLearnerHandoff = (challenge: string, pin: string) =>
     this.request<AuthToken>('/auth/learner/redeem', { method: 'POST', body: { challenge, pin } })
+  learnerLogin = (loginId: string, pin: string) =>
+    this.request<AuthToken>('/auth/learner/login', { method: 'POST', body: { login_id: loginId, pin } })
   learnerIdentity = () => this.request<LearnerIdentity>('/auth/learner/me')
   learnerLogout = () => this.request<null>('/auth/learner/logout', { method: 'POST' })
   learnerPracticeOptions = () => this.request<LearnerPracticeOptions>('/revision/learner/options')

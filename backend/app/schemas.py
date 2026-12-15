@@ -153,6 +153,23 @@ class LearnerAccessStatus(BaseModel):
     student_id: int
     pin_configured: bool
     access_enabled: bool
+    login_id: str | None = None
+    independent_login_enabled: bool = False
+
+
+class LearnerDirectLoginRequest(BaseModel):
+    login_id: str = Field(..., min_length=20, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    pin: str = Field(..., pattern=r"^\d{6}$")
+
+    @field_validator("login_id")
+    @classmethod
+    def normalize_login_id(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class LearnerIndependentAccessRequest(BaseModel):
+    parent_password: str = Field(..., min_length=1, max_length=128)
+    enabled: bool
 
 
 class LearnerHandoffOut(BaseModel):

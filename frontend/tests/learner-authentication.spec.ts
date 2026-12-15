@@ -132,10 +132,10 @@ test.describe('Phase 1C secure learner authentication', () => {
     await enterPin(page, learnerPin)
     await page.getByRole('button', { name: 'Start Learning' }).click()
     await page.getByRole('button', { name: 'Learner Sign Out' }).click()
-    await expect(page).toHaveURL(/\/parent\/sign-in$/)
-    await expect(page.getByText(/learner session was signed out securely/i)).toBeVisible()
+    await expect(page).toHaveURL(/\/learner\/sign-in$/)
+    await expect(page.getByText(/signed out safely/i)).toBeVisible()
     await page.goto('/learner/dashboard')
-    await expect(page).toHaveURL(/\/parent\/sign-in$/)
+    await expect(page).toHaveURL(/\/learner\/sign-in$/)
   })
 
   test('parent token is removed during handoff and switching needs parent sign-in', async ({ page }) => {

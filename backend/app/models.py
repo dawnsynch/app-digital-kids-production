@@ -1,8 +1,20 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from .database import Base
 
 
@@ -45,6 +57,8 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     learner_pin_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     learner_access_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    learner_login_id: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True, index=True)
+    independent_login_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     learner_session_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     credential_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)

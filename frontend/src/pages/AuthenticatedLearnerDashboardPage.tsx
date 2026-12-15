@@ -23,7 +23,7 @@ export default function AuthenticatedLearnerDashboardPage() {
 
   const signOut = async () => {
     await logoutLearner()
-    navigate('/parent/sign-in', { replace: true, state: { learnerSignedOut: true } })
+    navigate('/learner/sign-in', { replace: true, state: { signedOut: true } })
   }
 
   return (

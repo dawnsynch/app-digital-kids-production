@@ -66,6 +66,8 @@ export interface LearnerAccessStatus {
   student_id: number
   pin_configured: boolean
   access_enabled: boolean
+  login_id: string | null
+  independent_login_enabled: boolean
 }
 
 export interface LearnerHandoff {

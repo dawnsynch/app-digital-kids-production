@@ -6,7 +6,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, Request, status
-from sqlalchemy import desc, select, update
+from sqlalchemy import desc, select, text, update
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
@@ -75,11 +75,25 @@ def _identity_hash(value: str) -> str:
     return hmac.new(secret.encode(), value.strip().lower().encode(), hashlib.sha256).hexdigest()
 
 
-def enforce_rate_limit(db: Session, request: Request, scope: str, identity: str) -> None:
+def enforce_rate_limit(
+    db: Session,
+    request: Request,
+    scope: str,
+    identity: str,
+    *,
+    include_source: bool = True,
+) -> None:
     settings = get_settings()
     now = utc_now()
     window = timedelta(seconds=settings.auth_rate_limit_window_seconds)
-    key = _identity_hash(f"{scope}:{identity}:{client_source(request)}")
+    source = client_source(request) if include_source else "all-sources"
+    key = _identity_hash(f"{scope}:{identity}:{source}")
+    if db.bind and db.bind.dialect.name == "postgresql":
+        # Transaction-scoped advisory locking makes the read/update bucket
+        # operation consistent across API workers without holding a lock
+        # beyond this short rate-limit transaction.
+        lock_key = int.from_bytes(bytes.fromhex(key[:16]), "big", signed=True)
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key})
     bucket = db.scalar(
         select(AuthenticationRateLimit)
         .where(AuthenticationRateLimit.scope == scope, AuthenticationRateLimit.identity_hash == key)

@@ -10,8 +10,10 @@ from ..database import get_db
 from ..models import LearnerHandoff, LearnerSession, Student, User
 from ..schemas import (
     LearnerAccessStatus,
+    LearnerDirectLoginRequest,
     LearnerHandoffOut,
     LearnerIdentityOut,
+    LearnerIndependentAccessRequest,
     LearnerPinConfigureRequest,
     LearnerRedeemRequest,
     ParentPasswordRequest,
@@ -29,9 +31,15 @@ from ..security import (
     verify_learner_pin,
     verify_password,
 )
-from ..services.security_controls import enforce_rate_limit
+from ..services.security_controls import (
+    ACADEMIC_PURPOSES,
+    enforce_rate_limit,
+    record_security_event,
+    require_student_consent,
+)
 
 router = APIRouter(tags=["learner authentication"])
+_DUMMY_PIN_HASH = hash_learner_pin(f"{secrets.randbelow(1_000_000):06d}")
 
 
 def _utc(value: datetime) -> datetime:
@@ -47,6 +55,35 @@ def _owned_student(db: Session, parent: User, student_id: int) -> Student:
 
 def _learner_user(db: Session, student_id: int) -> User | None:
     return db.scalar(select(User).where(User.role == LEARNER_ROLE, User.student_id == student_id))
+
+
+def _new_login_id(db: Session) -> str:
+    for _ in range(10):
+        candidate = f"lk_{secrets.token_urlsafe(18).lower()}"
+        if not db.scalar(select(User.id).where(User.learner_login_id == candidate)):
+            return candidate
+    raise HTTPException(status_code=503, detail="Learner access could not be provisioned")
+
+
+def _provision_login_id(db: Session, learner: User) -> str:
+    if not learner.learner_login_id:
+        learner.learner_login_id = _new_login_id(db)
+    return learner.learner_login_id
+
+
+def _access_status(student_id: int, learner: User | None) -> dict:
+    return {
+        "student_id": student_id,
+        "pin_configured": bool(learner and learner.learner_pin_hash),
+        "access_enabled": bool(learner and learner.learner_access_enabled),
+        "login_id": learner.learner_login_id if learner else None,
+        "independent_login_enabled": bool(learner and learner.independent_login_enabled),
+    }
+
+
+def _verify_parent_password(parent: User, password: str) -> None:
+    if not verify_password(password, parent.password_hash):
+        raise HTTPException(status_code=403, detail="Unable to update learner access")
 
 
 def _revoke_learner_access(db: Session, learner: User, now: datetime) -> None:
@@ -73,11 +110,7 @@ def learner_access_status(
 ):
     _owned_student(db, parent, student_id)
     learner = _learner_user(db, student_id)
-    return {
-        "student_id": student_id,
-        "pin_configured": bool(learner and learner.learner_pin_hash),
-        "access_enabled": bool(learner and learner.learner_access_enabled),
-    }
+    return _access_status(student_id, learner)
 
 
 @router.post("/students/{student_id}/learner-pin", response_model=LearnerAccessStatus)
@@ -90,8 +123,7 @@ def configure_learner_pin(
 ):
     student = _owned_student(db, parent, student_id)
     enforce_rate_limit(db, request, "learner_pin_change", str(parent.id))
-    if not verify_password(payload.parent_password, parent.password_hash):
-        raise HTTPException(status_code=403, detail="Unable to update learner access")
+    _verify_parent_password(parent, payload.parent_password)
 
     learner = _learner_user(db, student.id)
     if not learner:
@@ -111,8 +143,15 @@ def configure_learner_pin(
     _revoke_learner_access(db, learner, now)
     learner.learner_pin_hash = hash_learner_pin(payload.pin)
     learner.learner_access_enabled = True
+    learner.independent_login_enabled = True
+    _provision_login_id(db, learner)
+    record_security_event(
+        db, "learner_pin_configured", "success", parent_id=parent.id,
+        student_id=student.id, actor_user_id=parent.id, target_user_id=learner.id,
+        target_type="learner", metadata={"reason": "parent_reauthentication"},
+    )
     db.commit()
-    return {"student_id": student.id, "pin_configured": True, "access_enabled": True}
+    return _access_status(student.id, learner)
 
 
 @router.post("/students/{student_id}/learner-pin/disable", response_model=LearnerAccessStatus)
@@ -125,8 +164,7 @@ def disable_learner_pin(
 ):
     student = _owned_student(db, parent, student_id)
     enforce_rate_limit(db, request, "learner_pin_change", str(parent.id))
-    if not verify_password(payload.parent_password, parent.password_hash):
-        raise HTTPException(status_code=403, detail="Unable to update learner access")
+    _verify_parent_password(parent, payload.parent_password)
     learner = _learner_user(db, student.id)
     if not learner:
         raise HTTPException(status_code=409, detail="Learner access is not configured")
@@ -135,8 +173,91 @@ def disable_learner_pin(
     _revoke_learner_access(db, learner, now)
     learner.learner_pin_hash = None
     learner.learner_access_enabled = False
+    learner.independent_login_enabled = False
+    record_security_event(
+        db, "learner_access_disabled", "success", parent_id=parent.id,
+        student_id=student.id, actor_user_id=parent.id, target_user_id=learner.id,
+        target_type="learner", metadata={"reason": "parent_reauthentication"},
+    )
     db.commit()
-    return {"student_id": student.id, "pin_configured": False, "access_enabled": False}
+    return _access_status(student.id, learner)
+
+
+@router.post("/students/{student_id}/learner-login-id/rotate", response_model=LearnerAccessStatus)
+def rotate_learner_login_id(
+    student_id: int,
+    payload: ParentPasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    parent: User = Depends(require_parent),
+):
+    student = _owned_student(db, parent, student_id)
+    enforce_rate_limit(db, request, "learner_login_management", str(parent.id))
+    _verify_parent_password(parent, payload.parent_password)
+    learner = _learner_user(db, student.id)
+    if not learner or not learner.learner_pin_hash:
+        raise HTTPException(status_code=409, detail="Learner access is not configured")
+    _revoke_learner_access(db, learner, datetime.now(timezone.utc))
+    learner.learner_login_id = _new_login_id(db)
+    record_security_event(
+        db, "learner_login_id_rotated", "success", parent_id=parent.id,
+        student_id=student.id, actor_user_id=parent.id, target_user_id=learner.id,
+        target_type="learner", metadata={"reason": "parent_reauthentication"},
+    )
+    db.commit()
+    return _access_status(student.id, learner)
+
+
+@router.post("/students/{student_id}/learner-independent-access", response_model=LearnerAccessStatus)
+def set_independent_learner_access(
+    student_id: int,
+    payload: LearnerIndependentAccessRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    parent: User = Depends(require_parent),
+):
+    student = _owned_student(db, parent, student_id)
+    enforce_rate_limit(db, request, "learner_login_management", str(parent.id))
+    _verify_parent_password(parent, payload.parent_password)
+    learner = _learner_user(db, student.id)
+    if not learner or not learner.learner_pin_hash or not learner.learner_access_enabled:
+        raise HTTPException(status_code=409, detail="Learner access is not configured")
+    if payload.enabled:
+        _provision_login_id(db, learner)
+    else:
+        _revoke_learner_access(db, learner, datetime.now(timezone.utc))
+    learner.independent_login_enabled = payload.enabled
+    record_security_event(
+        db, "learner_independent_login_changed", "success", parent_id=parent.id,
+        student_id=student.id, actor_user_id=parent.id, target_user_id=learner.id,
+        target_type="learner", metadata={"new_status": "enabled" if payload.enabled else "disabled"},
+    )
+    db.commit()
+    return _access_status(student.id, learner)
+
+
+@router.post("/students/{student_id}/learner-sessions/revoke", response_model=LearnerAccessStatus)
+def revoke_learner_sessions(
+    student_id: int,
+    payload: ParentPasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    parent: User = Depends(require_parent),
+):
+    student = _owned_student(db, parent, student_id)
+    enforce_rate_limit(db, request, "learner_login_management", str(parent.id))
+    _verify_parent_password(parent, payload.parent_password)
+    learner = _learner_user(db, student.id)
+    if not learner:
+        raise HTTPException(status_code=409, detail="Learner access is not configured")
+    _revoke_learner_access(db, learner, datetime.now(timezone.utc))
+    record_security_event(
+        db, "learner_sessions_revoked", "success", parent_id=parent.id,
+        student_id=student.id, actor_user_id=parent.id, target_user_id=learner.id,
+        target_type="learner", metadata={"reason": "parent_reauthentication"},
+    )
+    db.commit()
+    return _access_status(student.id, learner)
 
 
 @router.post("/students/{student_id}/learner-handoff", response_model=LearnerHandoffOut)
@@ -224,6 +345,111 @@ def redeem_learner_handoff(payload: LearnerRedeemRequest, request: Request, db: 
     learner.pin_failed_attempts = 0
     learner.pin_locked_until = None
     access_token, _ = create_learner_access_token(db, learner)
+    db.commit()
+    return {"access_token": access_token, "user": learner}
+
+
+@router.post("/auth/learner/login", response_model=TokenResponse)
+def direct_learner_login(
+    payload: LearnerDirectLoginRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    settings = get_settings()
+    login_id = payload.login_id.lower()
+    # Separate source and account buckets protect both the public endpoint and
+    # each opaque learner identifier. Both checks occur before PIN verification.
+    enforce_rate_limit(db, request, "learner_direct_source", "public")
+    enforce_rate_limit(db, request, "learner_direct_account", login_id, include_source=False)
+
+    learner = db.scalar(
+        select(User).where(User.role == LEARNER_ROLE, User.learner_login_id == login_id)
+    )
+    if not learner:
+        verify_learner_pin(payload.pin, _DUMMY_PIN_HASH)
+        record_security_event(
+            db, "learner_independent_login", "failure",
+            target_type="learner", metadata={"reason": "invalid_credentials"},
+        )
+        db.commit()
+        raise HTTPException(status_code=401, detail="Unable to sign in with those learner credentials")
+
+    now = datetime.now(timezone.utc)
+    pin_valid = verify_learner_pin(payload.pin, learner.learner_pin_hash)
+    if learner.pin_locked_until and _utc(learner.pin_locked_until) > now:
+        retry_after = max(1, int((_utc(learner.pin_locked_until) - now).total_seconds()))
+        record_security_event(
+            db, "learner_independent_login", "blocked", parent_id=learner.parent_id,
+            student_id=learner.student_id, target_user_id=learner.id,
+            target_type="learner", metadata={"reason": "pin_cooldown"},
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=429,
+            detail="Learner sign-in is temporarily unavailable. Try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    if not pin_valid:
+        learner.pin_failed_attempts += 1
+        if learner.pin_failed_attempts >= settings.learner_pin_max_attempts:
+            learner.pin_locked_until = now + timedelta(seconds=settings.learner_pin_cooldown_seconds)
+            learner.pin_failed_attempts = 0
+        record_security_event(
+            db, "learner_independent_login", "failure", parent_id=learner.parent_id,
+            student_id=learner.student_id, target_user_id=learner.id,
+            target_type="learner", metadata={"reason": "invalid_credentials"},
+        )
+        db.commit()
+        raise HTTPException(status_code=401, detail="Unable to sign in with those learner credentials")
+
+    parent = db.get(User, learner.parent_id) if learner.parent_id else None
+    eligible = bool(
+        learner.is_active
+        and learner.suspended_at is None
+        and learner.learner_access_enabled
+        and learner.independent_login_enabled
+        and learner.learner_pin_hash
+        and learner.student_id
+        and parent
+        and parent.role == "parent"
+        and parent.is_active
+        and parent.suspended_at is None
+    )
+    if not eligible:
+        record_security_event(
+            db, "learner_independent_login", "blocked", parent_id=learner.parent_id,
+            student_id=learner.student_id, target_user_id=learner.id,
+            target_type="learner", metadata={"reason": "account_restricted"},
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=403,
+            detail="Learner sign-in is unavailable. Ask a parent or guardian for help.",
+        )
+
+    try:
+        require_student_consent(db, learner.student_id, set(ACADEMIC_PURPOSES))
+    except HTTPException as exc:
+        record_security_event(
+            db, "learner_independent_login", "blocked", parent_id=learner.parent_id,
+            student_id=learner.student_id, target_user_id=learner.id,
+            target_type="learner", metadata={"reason": "guardian_authorization_required"},
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=403,
+            detail="Learner sign-in is unavailable. Ask a parent or guardian for help.",
+        ) from exc
+
+    learner.pin_failed_attempts = 0
+    learner.pin_locked_until = None
+    access_token, _ = create_learner_access_token(db, learner)
+    record_security_event(
+        db, "learner_independent_login", "success", parent_id=learner.parent_id,
+        student_id=learner.student_id, actor_user_id=learner.id,
+        target_user_id=learner.id, target_type="learner",
+    )
     db.commit()
     return {"access_token": access_token, "user": learner}
 

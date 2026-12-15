@@ -10,7 +10,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from sqlalchemy import func, select
 
 from backend.app.config import get_settings
-from backend.app.database import SessionLocal
+from backend.app.database import SessionLocal, init_db
 from backend.app.models import User
 from backend.app.security import ADMIN_ROLE
 from scripts.create_admin import create_admin
@@ -20,6 +20,7 @@ def main() -> None:
     settings = get_settings()
     if settings.app_env != "test":
         raise SystemExit("Refusing to seed an administrator outside APP_ENV=test")
+    init_db()
     with SessionLocal() as db:
         existing = db.scalar(select(User).where(func.lower(User.email) == "admin@playwright.test"))
         if existing:
