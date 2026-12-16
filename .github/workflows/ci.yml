@@ -64,7 +64,7 @@ jobs:
           connection.close()
           PY
           DATABASE_URL="$SCHEMA_DATABASE_URL" alembic upgrade head
-          DATABASE_URL="$SCHEMA_DATABASE_URL" python scripts/postgres_schema_check.py --target-url "$SCHEMA_DATABASE_URL"
+          DATABASE_URL="$SCHEMA_DATABASE_URL" python -m scripts.postgres_schema_check --target-url "$SCHEMA_DATABASE_URL"
 
   frontend-and-browser:
     runs-on: ubuntu-latest

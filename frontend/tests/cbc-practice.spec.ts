@@ -153,7 +153,7 @@ test.describe('Phase 2A CBC practice', () => {
 
   test('protected practice deep links require an active learner session', async ({ page }) => {
     await page.goto('/learner/practice/1')
-    await expect(page).toHaveURL(/\/parent\/sign-in$/)
-    await expect(page.getByText(/Sign in with a parent account to continue/)).toBeVisible()
+    await expect(page).toHaveURL(/\/learner\/sign-in$/)
+    await expect(page.getByText(/learner session ended/i)).toBeVisible()
   })
 })
