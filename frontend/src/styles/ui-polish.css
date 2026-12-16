@@ -1,0 +1,313 @@
+/* Cross-surface polish layer. Keep selectors scoped so accepted feature layouts remain intact. */
+
+:root {
+  --ui-primary: #075ff3;
+  --ui-primary-hover: #064ed0;
+  --ui-primary-soft: #edf4ff;
+  --ui-ink: #101b3f;
+  --ui-muted: #58667f;
+  --ui-surface: #fff;
+  --ui-canvas: #f3f6fc;
+  --ui-border: #d8e2f1;
+  --ui-success: #18723c;
+  --ui-warning: #8a570b;
+  --ui-danger: #a52935;
+  --ui-focus: #6d28d9;
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 24px;
+  --ui-space-6: 32px;
+  --ui-space-7: 48px;
+  --ui-radius-control: 10px;
+  --ui-radius-card: 16px;
+  --ui-radius-panel: 20px;
+  --ui-shadow-card: 0 10px 30px rgba(30, 55, 115, .08);
+  --ui-shadow-raised: 0 18px 48px rgba(30, 55, 115, .13);
+  --ui-content-max: 1240px;
+}
+
+body { line-height: 1.5; }
+::selection { color: #fff; background: #184fc4; }
+
+.skip-link {
+  position: fixed;
+  z-index: 500;
+  top: var(--ui-space-3);
+  left: var(--ui-space-3);
+  padding: 10px 14px;
+  border-radius: var(--ui-radius-control);
+  color: #fff;
+  background: #101b3f;
+  box-shadow: var(--ui-shadow-raised);
+  font-weight: 800;
+  text-decoration: none;
+  transform: translateY(calc(-100% - 24px));
+  transition: transform .16s ease;
+}
+
+.skip-link:focus { transform: translateY(0); }
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 3px;
+}
+
+:where(.sidebar, .admin-sidebar, .parent-welcome) :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline-color: #ffd166;
+}
+
+:where(input, select, textarea)[aria-invalid='true'] {
+  border-color: #d43b4b;
+  box-shadow: 0 0 0 3px rgba(212, 59, 75, .12);
+}
+
+:where(button, input, select, textarea):disabled {
+  cursor: not-allowed;
+}
+
+/* Public and family authentication */
+.parent-welcome__actions {
+  display: grid;
+  gap: 10px;
+}
+
+.parent-welcome__actions .parent-auth-button--secondary {
+  border: 1px solid rgba(255, 255, 255, .7);
+  color: #fff;
+  background: rgba(5, 42, 139, .5);
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+}
+
+.parent-welcome__actions .parent-auth-button--secondary:hover {
+  background: rgba(4, 34, 116, .72);
+}
+
+.parent-auth-field__hint,
+.parent-auth-field__error,
+.parent-auth-check-error { line-height: 1.4; }
+
+.learner-login-management__actions button {
+  min-height: 40px;
+  font-size: 10.5px;
+}
+
+/* Parent workspace */
+.parent-dashboard__header nav {
+  max-width: 670px;
+}
+
+.parent-dashboard__header nav button {
+  min-height: 42px;
+  transition: border-color .16s ease, background .16s ease, color .16s ease, box-shadow .16s ease;
+}
+
+.parent-dashboard__header nav .parent-dashboard__action--primary {
+  color: #fff;
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
+  box-shadow: 0 8px 18px rgba(7, 95, 243, .2);
+}
+
+.parent-dashboard__header nav .parent-dashboard__action--primary:hover {
+  background: var(--ui-primary-hover);
+}
+
+.parent-dashboard__header nav .parent-dashboard__action--signout {
+  color: var(--ui-danger);
+  border-color: #efc2c7;
+  background: #fff7f8;
+}
+
+.parent-dashboard__review-counts span,
+.parent-dashboard__learner-grid em { font-size: 11px; }
+
+.parent-dashboard__inline-empty {
+  min-height: 132px;
+  border: 1px dashed #cfdaeb;
+}
+
+.parent-dashboard__inline-empty p { line-height: 1.5; }
+
+/* Learner shell and assessment safety */
+.analytics-empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 210px;
+}
+
+.analytics-empty p {
+  max-width: 620px;
+  line-height: 1.55;
+}
+
+.practice-player__nav {
+  border: 1px solid transparent;
+  border-radius: 14px;
+}
+
+.practice-player__nav button:last-child {
+  box-shadow: 0 9px 22px rgba(0, 72, 249, .22);
+}
+
+/* Admin */
+.admin-sidebar nav a,
+.admin-mobile-logout,
+.admin-sidebar__account button { min-height: 42px; }
+
+.admin-table-wrap {
+  scrollbar-width: thin;
+  scrollbar-color: #9db0ca transparent;
+}
+
+.admin-table-wrap:focus-within { box-shadow: 0 0 0 3px rgba(7, 95, 243, .1); }
+
+@media (max-width: 1024px) {
+  .app__content {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  }
+
+  .bottomnav {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    min-height: calc(62px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .bottomnav__item {
+    min-height: 58px;
+    padding: 7px 2px 8px;
+  }
+}
+
+@media (max-width: 900px) {
+  .admin-sidebar nav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    overflow: visible;
+  }
+
+  .admin-sidebar nav a {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    padding: 9px 7px;
+    text-align: center;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 800px) {
+  .parent-dashboard__header nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .parent-dashboard__header nav button {
+    width: 100%;
+    min-height: 46px;
+    padding: 8px 10px;
+    line-height: 1.25;
+  }
+
+  .parent-dashboard__header nav .parent-dashboard__action--primary,
+  .parent-dashboard__header nav .parent-dashboard__action--signout {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .practice-player {
+    padding-bottom: calc(112px + env(safe-area-inset-bottom));
+  }
+
+  .practice-player__card h2 {
+    margin-bottom: 22px;
+    font-size: clamp(21px, 7vw, 27px);
+  }
+
+  .practice-player__nav {
+    position: sticky;
+    z-index: 35;
+    bottom: calc(70px + env(safe-area-inset-bottom));
+    margin-right: -4px;
+    margin-left: -4px;
+    padding: 10px;
+    border-color: #d8e2f1;
+    background: rgba(255, 255, 255, .96);
+    box-shadow: 0 12px 30px rgba(30, 55, 115, .16);
+    backdrop-filter: blur(10px);
+  }
+
+  .practice-player__nav button {
+    width: 100%;
+    min-height: 48px;
+    padding-inline: 14px;
+  }
+
+  .parent-auth-field__hint { font-size: 10.5px; }
+  .parent-auth-field__error,
+  .parent-auth-check-error { font-size: 11px; }
+}
+
+@media (max-width: 520px) {
+  .admin-sidebar nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-page { padding: 22px 15px 32px; }
+  .admin-panel { padding: 18px; }
+}
+
+@media (max-width: 430px) {
+  .bible-dashboard .bible-categories__grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    gap: 12px;
+    overflow: visible;
+    padding-bottom: 0;
+  }
+
+  .bible-dashboard .bible-category {
+    grid-template-columns: minmax(0, 1fr) 112px;
+    min-height: 166px;
+    scroll-snap-align: none;
+  }
+
+  .bible-dashboard .bible-category h3 { font-size: 15px; }
+  .bible-dashboard .bible-category p {
+    font-size: 11px;
+    -webkit-line-clamp: 2;
+  }
+
+  .bible-dashboard .bible-category button {
+    min-height: 38px;
+    font-size: 11px;
+  }
+
+  .bible-dashboard .bible-category__media img { max-height: 140px; }
+}
+
+@media (max-width: 360px) {
+  .parent-dashboard__header nav { grid-template-columns: minmax(0, 1fr); }
+  .parent-dashboard__header nav .parent-dashboard__action--primary,
+  .parent-dashboard__header nav .parent-dashboard__action--signout { grid-column: auto; }
+  .learner-pin-fields { gap: 5px; }
+  .learner-pin-fields input { height: 52px; border-radius: 9px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

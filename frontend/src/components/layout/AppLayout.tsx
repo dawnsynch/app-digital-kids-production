@@ -122,6 +122,7 @@ export default function AppLayout() {
 
   return (
     <div className="app">
+      <a className="skip-link" href="#learner-main-content">Skip to main content</a>
       <MobileTopBar onMenu={() => setNavOpen(true)} />
 
       <div className="app__body">
@@ -138,7 +139,7 @@ export default function AppLayout() {
           learnerMode={user?.role === 'learner'}
         />
 
-        <main className="app__content">
+        <main className="app__content" id="learner-main-content" tabIndex={-1}>
           <Header />
           <Outlet />
           <FeatureStrip />
