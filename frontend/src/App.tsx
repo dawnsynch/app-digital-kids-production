@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
 import BibleLearningPage from './pages/BibleLearningPage'
+import BibleLessonPage from './pages/BibleLessonPage'
 import ChooseSubjectsPage from './pages/ChooseSubjectsPage'
 import CodingTechnologyPage from './pages/CodingTechnologyPage'
 import HomePage from './pages/HomePage'
@@ -98,6 +99,9 @@ export default function App() {
             <Route path="/learner/practice/:assessmentId" element={<PracticeQuestionPage />} />
             <Route path="/learner/learn/:assessmentId" element={<LearningLessonPage />} />
             <Route path="/learner/my-learning" element={<LearningLibraryPage />} />
+            <Route path="/learner/bible-learning" element={<BibleLearningPage />} />
+            <Route path="/learner/bible/:assessmentId" element={<BibleLessonPage />} />
+            <Route path="/learner/bible-learning/:assessmentId" element={<BibleLessonPage />} />
             <Route path="/learner/assignments" element={<LearnerAssignmentsPage />} />
             <Route path="/learner/assignments/:assignmentId" element={<LearnerAssignmentDetailPage />} />
             <Route path="/learner/subjects" element={<ChooseSubjectsPage />} />

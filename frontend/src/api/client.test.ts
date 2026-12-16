@@ -104,3 +104,24 @@ describe('ApiClient learning library contract', () => {
     expect(fetchMock.mock.calls[0][0]).not.toContain('student_id')
   })
 })
+
+describe('ApiClient Bible Learning contracts', () => {
+  it('uses learner-owned endpoints, exact identifiers and cursor filters', async () => {
+    const client = new ApiClient('/api')
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+    vi.stubGlobal('fetch', fetchMock)
+    await client.bibleLearningOptions()
+    await client.generateBibleLearningLesson({
+      request_id: 'bible_1234567890abcdef', category_id: 'bible-stories', topic_id: 'david-and-goliath',
+      difficulty: 'Medium', question_count: 5,
+    })
+    await client.bibleLearningLibrary({ categoryId: 'bible-stories', topicId: 'david-and-goliath', status: 'ready', cursor: '12', limit: 8 })
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/bible-learning/learner/options', expect.any(Object))
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/bible-learning/learner/lessons', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ request_id: 'bible_1234567890abcdef', category_id: 'bible-stories', topic_id: 'david-and-goliath', difficulty: 'Medium', question_count: 5 }),
+    }))
+    expect(fetchMock).toHaveBeenNthCalledWith(3, '/api/bible-learning/learner/lessons?category_id=bible-stories&topic_id=david-and-goliath&status=ready&cursor=12&limit=8', expect.any(Object))
+    expect(fetchMock.mock.calls[2][0]).not.toContain('student_id')
+  })
+})

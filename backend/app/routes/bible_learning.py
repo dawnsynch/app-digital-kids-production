@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -38,6 +39,7 @@ from .assessment_workflow import record_assessment_created
 
 router = APIRouter(prefix="/bible-learning", tags=["bible-learning"])
 settings = get_settings()
+logger = logging.getLogger(__name__)
 _VISIBLE_STATUSES = {"ready", "submitted", "marking", "marking_failed", "needs_review", "marked", "released"}
 
 
@@ -136,7 +138,12 @@ def generate_bible_lesson(
             raise HTTPException(status_code=409, detail="Request identifier was already used with different Bible Learning options")
         interaction = _interaction(db, student.id, existing.id)
         if existing.status == "created" or interaction is None:
+            logger.info("bible_generation request_id=%s assessment_id=%s outcome=in_progress replay=true", payload.request_id, existing.id)
             raise HTTPException(status_code=409, detail="This Bible lesson is already being prepared")
+        logger.info(
+            "bible_generation request_id=%s assessment_id=%s outcome=accepted replay=true provider=%s model=%s",
+            payload.request_id, existing.id, metadata.get("provider", "unknown"), metadata.get("model", "unknown"),
+        )
         return _lesson_payload(existing, interaction)
 
     try:
@@ -170,8 +177,12 @@ def generate_bible_lesson(
             grade=student.grade, topic=topic, difficulty=payload.difficulty,
             count=payload.question_count, settings_override=settings,
         )
-    except Exception:
+    except Exception as exc:
         fail_ai_operation(reservation.id, provider_called=True)
+        logger.warning(
+            "bible_generation request_id=%s assessment_id=%s outcome=rejected replay=false error_type=%s",
+            payload.request_id, attempt.id, type(exc).__name__,
+        )
         db.delete(attempt)
         db.commit()
         raise HTTPException(status_code=503, detail="Bible Learning content could not be generated safely. Please try again.") from None
@@ -207,6 +218,13 @@ def generate_bible_lesson(
     )
     db.commit()
     db.refresh(attempt)
+    token_usage = generated.metadata.get("token_usage", {})
+    logger.info(
+        "bible_generation request_id=%s assessment_id=%s outcome=accepted replay=false provider=%s model=%s input_tokens=%s output_tokens=%s",
+        payload.request_id, attempt.id, generated.metadata.get("provider", "unknown"),
+        generated.metadata.get("model", "unknown"), token_usage.get("input_tokens", "unavailable"),
+        token_usage.get("output_tokens", "unavailable"),
+    )
     return _lesson_payload(attempt, interaction)
 
 

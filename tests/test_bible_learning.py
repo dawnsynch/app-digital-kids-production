@@ -104,6 +104,35 @@ def test_lesson_is_idempotent_persistent_retrievable_and_answer_safe(client: Tes
     assert conflict.status_code == 409
 
 
+def test_new_request_ids_create_distinct_topic_assessments_with_topic_specific_questions(client: TestClient):
+    _, _, learner = _learner(client)
+    headers = _headers(learner["access_token"])
+    david = client.post(
+        "/bible-learning/learner/lessons",
+        json={
+            **_payload("bible_david_distinct_123456"),
+            "category_id": "bible-stories",
+            "topic_id": "david-and-goliath",
+        },
+        headers=headers,
+    )
+    samaritan = client.post(
+        "/bible-learning/learner/lessons",
+        json=_payload("bible_samaritan_distinct_123456"),
+        headers=headers,
+    )
+    assert david.status_code == samaritan.status_code == 200
+    assert david.json()["assessment_id"] != samaritan.json()["assessment_id"]
+    assert david.json()["topic"] == "David and Goliath"
+    assert samaritan.json()["topic"] == "The Good Samaritan"
+    assert all("David and Goliath" in item["question"] for item in david.json()["questions"])
+    assert all("The Good Samaritan" in item["question"] for item in samaritan.json()["questions"])
+    assert len({item["question"] for item in david.json()["questions"]}) == 5
+    assert len({item["skill_tested"] for item in david.json()["questions"]}) == 5
+    assert david.json()["quiz_path"].endswith(str(david.json()["assessment_id"]))
+    assert samaritan.json()["quiz_path"].endswith(str(samaritan.json()["assessment_id"]))
+
+
 @pytest.mark.parametrize("overrides", [
     {"category_id": "not-a-category"},
     {"topic_id": "not-a-topic"},
@@ -150,6 +179,24 @@ def test_validator_rejects_unapproved_reference_malformed_content_and_duplicate_
     with pytest.raises(QuestionGenerationError) as duplicate_error:
         generate_validated_bible_package(grade=5, topic=topic, difficulty="Medium", count=5, generator=duplicates)
     assert duplicate_error.value.category == "duplicate_questions"
+
+    def numbered_duplicates(**kwargs):
+        payload = mock_bible_learning_package(kwargs["grade"], kwargs["topic"], kwargs["difficulty"], kwargs["count"])
+        payload["questions"] = [
+            {
+                **payload["questions"][0],
+                "id": index,
+                "question": f"The Good Samaritan question {index}: What important idea can a learner explain?",
+            }
+            for index in range(1, 6)
+        ]
+        return payload
+
+    with pytest.raises(QuestionGenerationError) as numbered_duplicate_error:
+        generate_validated_bible_package(
+            grade=5, topic=topic, difficulty="Medium", count=5, generator=numbered_duplicates,
+        )
+    assert numbered_duplicate_error.value.category == "duplicate_questions"
 
     def attributed_quote(**kwargs):
         payload = mock_bible_learning_package(kwargs["grade"], kwargs["topic"], kwargs["difficulty"], kwargs["count"])

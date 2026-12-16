@@ -21,6 +21,7 @@ from .safety_service import validate_child_safe_text
 BIBLE_PROMPT_VERSION = "phase4c1-bible-v1"
 _QUOTATION_MARKS = re.compile(r'["“”]')
 _REFERENCE_PATTERN = re.compile(r"\b(?:[1-3]\s+)?[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+\d{1,3}:\d{1,3}(?:-\d{1,3})?\b")
+_NUMBERED_QUESTION_LABEL = re.compile(r"\bquestion\s+\d+\b", re.IGNORECASE)
 
 
 class BibleLessonContent(BaseModel):
@@ -40,6 +41,16 @@ class ValidatedBiblePackage:
     lesson: dict[str, Any]
     questions: list[dict[str, Any]]
     metadata: dict[str, Any]
+
+
+def _reject_numbered_question_duplicates(questions: list[dict[str, Any]]) -> None:
+    """Reject prompts made unique only by labels such as 'question 1'."""
+    semantic_prompts = [
+        " ".join(_NUMBERED_QUESTION_LABEL.sub("question", item["question"]).casefold().split())
+        for item in questions
+    ]
+    if len(set(semantic_prompts)) != len(semantic_prompts):
+        raise QuestionGenerationError("duplicate_questions")
 
 
 def _validate_lesson(payload: Any, topic: dict[str, Any], settings: Settings) -> dict[str, Any]:
@@ -99,6 +110,7 @@ def generate_validated_bible_package(
         try:
             lesson = _validate_lesson(payload, topic, settings)
             questions = validate_generated_questions(payload, count=count, subject="Bible Learning", settings=settings)
+            _reject_numbered_question_duplicates(questions)
             if any(
                 _QUOTATION_MARKS.search(str(question[field]))
                 for question in questions

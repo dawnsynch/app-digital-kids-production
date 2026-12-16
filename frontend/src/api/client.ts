@@ -39,6 +39,11 @@ import type {
   AssignmentOptions,
   AssignmentPage,
   AssignmentUpdateRequest,
+  BibleLearningGenerateRequest,
+  BibleLearningLesson,
+  BibleLearningLibraryFilters,
+  BibleLearningLibraryPage,
+  BibleLearningOptions,
   AssessmentHistoryPage,
   PerformanceGroupResponse,
   PerformanceTrendResponse,
@@ -180,6 +185,24 @@ export class ApiClient {
   learnerIdentity = () => this.request<LearnerIdentity>('/auth/learner/me')
   learnerLogout = () => this.request<null>('/auth/learner/logout', { method: 'POST' })
   learnerPracticeOptions = () => this.request<LearnerPracticeOptions>('/revision/learner/options')
+  bibleLearningOptions = (signal?: AbortSignal) =>
+    this.request<BibleLearningOptions>('/bible-learning/learner/options', { signal })
+  generateBibleLearningLesson = (payload: BibleLearningGenerateRequest) =>
+    this.request<BibleLearningLesson>('/bible-learning/learner/lessons', { method: 'POST', body: payload })
+  bibleLearningLesson = (assessmentId: number, signal?: AbortSignal) =>
+    this.request<BibleLearningLesson>(`/bible-learning/learner/lessons/${assessmentId}`, { signal })
+  bibleLearningLibrary = (filters: BibleLearningLibraryFilters = {}, signal?: AbortSignal) => {
+    const query = new URLSearchParams()
+    if (filters.categoryId) query.set('category_id', filters.categoryId)
+    if (filters.topicId) query.set('topic_id', filters.topicId)
+    if (filters.status) query.set('status', filters.status)
+    if (filters.cursor) query.set('cursor', filters.cursor)
+    if (filters.limit) query.set('limit', String(filters.limit))
+    return this.request<BibleLearningLibraryPage>(
+      `/bible-learning/learner/lessons${query.size ? `?${query}` : ''}`,
+      { signal },
+    )
+  }
   generateLearnerPractice = (payload: LearnerPracticeGenerateRequest) =>
     this.request<LearnerPracticeAssessment>('/revision/learner/generate', { method: 'POST', body: payload })
   generateLearningLesson = (payload: LearningPackageGenerateRequest) =>

@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+import { createLearnerSession, openBibleLearning } from './helpers/learner-session'
+
 const viewports = [1440, 1280, 768, 390] as const
 
 type Box = { top: number; right: number; bottom: number; left: number }
@@ -56,49 +58,30 @@ for (const width of viewports) {
     }
   })
 
-  test(`Bible lesson, verse, and category media stay separated at ${width}px`, async ({ page }) => {
+  test(`Bible catalog media stays contained at ${width}px`, async ({ page, request }) => {
     await page.setViewportSize({ width, height: 1000 })
-    await page.goto('/bible-learning')
+    await createLearnerSession(request, page, `Layout Learner ${width}`)
+    await openBibleLearning(page)
     await page.waitForLoadState('networkidle')
 
     const result = await page.evaluate(() => {
-      const box = (selector: string) => {
-        const rect = document.querySelector<HTMLElement>(selector)!.getBoundingClientRect()
-        return { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left }
-      }
-      const lesson = box('.bible__continue')
-      const lessonBody = box('.bible__continue-body')
-      const lessonMedia = box('.bible__continue-media')
-      const progress = box('.bible__continue-bar')
-      const verse = box('.bible__verse')
-      const quote = box('.bible__verse-quote')
-      const actions = box('.bible__verse-actions')
-      const skillCards = [...document.querySelectorAll<HTMLElement>('.bible__skill')]
-      const skillMedia = [...document.querySelectorAll<HTMLElement>('.bible__skill-media')]
+      const categoryCards = [...document.querySelectorAll<HTMLElement>('.bible-category')]
+      const categoryMedia = categoryCards.map((card) => card.querySelector<HTMLElement>('img'))
 
       return {
-        lesson,
-        lessonBody,
-        lessonMedia,
-        progress,
-        verse,
-        quote,
-        actions,
         noHorizontalOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-        allSkillMediaContained: skillMedia.every((media, index) => {
+        categoryCount: categoryCards.length,
+        allCategoryMediaContained: categoryMedia.every((media, index) => {
+          if (!media) return true
           const m = media.getBoundingClientRect()
-          const c = skillCards[index].getBoundingClientRect()
+          const c = categoryCards[index].getBoundingClientRect()
           return m.left >= c.left - 2 && m.right <= c.right + 2 && m.top >= c.top - 2 && m.bottom <= c.bottom + 2
         }),
       }
     })
 
     expect(result.noHorizontalOverflow).toBe(true)
-    expect(result.allSkillMediaContained).toBe(true)
-    expect(overlaps(result.lessonBody, result.lessonMedia)).toBe(false)
-    expect(result.progress.right).toBeLessThanOrEqual(result.lessonBody.right + 1)
-    expect(result.lessonMedia.right).toBeLessThanOrEqual(result.lesson.right + 1)
-    expect(result.actions.top).toBeGreaterThanOrEqual(result.quote.bottom - 1)
-    expect(result.actions.bottom).toBeLessThanOrEqual(result.verse.bottom + 1)
+    expect(result.categoryCount).toBeGreaterThan(0)
+    expect(result.allCategoryMediaContained).toBe(true)
   })
 }

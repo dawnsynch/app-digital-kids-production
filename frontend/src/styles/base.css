@@ -48,6 +48,44 @@
   --radius-lg: 16px;
 }
 
+.loading-indicator {
+  display: inline-block;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: 0 0 auto;
+  border: 3px solid rgba(7, 95, 243, .2);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: loading-indicator-spin .75s linear infinite;
+}
+
+.loading-indicator--compact {
+  width: 1rem;
+  height: 1rem;
+  border-width: 2px;
+  color: currentColor;
+}
+
+.loading-indicator__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .75rem;
+  min-height: 3.25rem;
+  padding: .75rem 1rem;
+  border: 1px solid #cbdaf3;
+  border-radius: 12px;
+  color: #183d82;
+  background: #f2f7ff;
+  font-weight: 800;
+}
+
+@keyframes loading-indicator-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-indicator { animation-duration: 1.5s; }
+}
+
 * {
   box-sizing: border-box;
 }

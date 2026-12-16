@@ -42,16 +42,43 @@ def mock_learning_package(grade: int, subject: str, topic: str, difficulty: str,
 
 def mock_bible_learning_package(grade: int, topic: dict, difficulty: str, count: int) -> dict:
     title = topic["title"]
-    questions = []
-    for index in range(1, count + 1):
-        questions.append({
-            "id": index,
-            "question": f"What is one important idea {index} a learner can understand from {title}?",
-            "expected_answer": f"A correct answer explains an idea from {title} using the lesson summary.",
-            "marking_guide": "Award one mark for a relevant idea and one mark for a clear explanation.",
-            "marks": 2,
-            "skill_tested": "Bible knowledge and comprehension",
-        })
+    references = ", ".join(topic["scripture_references"])
+    question_templates = [
+        {
+            "question": f"What is the main event or teaching in {title} connected with {references}?",
+            "expected_answer": f"The answer identifies the main event or teaching from the lesson about {title}.",
+            "marking_guide": "Award one mark for the correct main idea and one mark for a clear supporting detail.",
+            "skill_tested": "Identifying the main idea",
+        },
+        {
+            "question": f"Describe one important detail, action, or teaching from {title} and explain why it matters.",
+            "expected_answer": f"The answer describes an accurate detail from {title} and explains its importance.",
+            "marking_guide": "Award one mark for an accurate detail and one mark for explaining its importance.",
+            "skill_tested": "Bible knowledge and explanation",
+        },
+        {
+            "question": f"What character or spiritual lesson can a learner draw from {title}?",
+            "expected_answer": f"The answer states a reasonable character or spiritual lesson supported by {title}.",
+            "marking_guide": "Award one mark for a relevant lesson and one mark for connecting it to the topic.",
+            "skill_tested": "Interpreting a lesson",
+        },
+        {
+            "question": f"How could a Grade {grade} learner apply one lesson from {title} at home or school?",
+            "expected_answer": f"The answer gives a safe, practical action that applies a lesson from {title}.",
+            "marking_guide": "Award one mark for a practical action and one mark for a clear link to the lesson.",
+            "skill_tested": "Practical application",
+        },
+        {
+            "question": f"Summarise {title} in your own words and include one detail from the lesson.",
+            "expected_answer": f"The answer gives a clear summary of {title} and includes one accurate lesson detail.",
+            "marking_guide": "Award one mark for a clear summary and one mark for an accurate supporting detail.",
+            "skill_tested": "Summarising and recall",
+        },
+    ]
+    questions = [
+        {"id": index, **template, "marks": 2}
+        for index, template in enumerate(question_templates[:count], start=1)
+    ]
     return {
         "lesson_title": f"Learning from {title}",
         "objectives": [f"Retell the main events or teaching in {title}.", "Explain one character lesson in your own words."],
@@ -61,9 +88,9 @@ def mock_bible_learning_package(grade: int, topic: dict, difficulty: str, count:
             f"The lesson about {title} helps Grade {grade} learners notice choices, consequences, and hope. "
             "Read the approved passage with a trusted adult or suitable Bible edition, then discuss the main idea."
         ),
-        "spiritual_lessons": ["Faith should be joined with wise and caring action.", "Every person should be treated with dignity."],
-        "practical_examples": ["Choose one kind action at home or school and complete it today."],
-        "reflection_questions": ["What part of this lesson encourages you?", "How could you practise its character lesson this week?"],
+        "spiritual_lessons": [f"The events or teaching in {title} invite thoughtful, caring action.", "Every person should be treated with dignity."],
+        "practical_examples": [f"Choose one action inspired by {title} to practise at home or school today."],
+        "reflection_questions": [f"What part of {title} encourages you?", "How could you practise its character lesson this week?"],
         "questions": questions,
     }
 

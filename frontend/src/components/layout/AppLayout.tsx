@@ -86,7 +86,7 @@ export default function AppLayout() {
       return
     }
     if (id === 'bible') {
-      navigate('/bible-learning')
+      navigate(user?.role === 'learner' ? '/learner/bible-learning' : '/bible-learning')
       return
     }
     if (id === 'achievements') {

@@ -505,6 +505,89 @@ export interface LearningLibraryFilters {
   limit?: number
 }
 
+export interface BibleLearningTopic {
+  id: string
+  category_id: string
+  title: string
+  scripture_references: string[]
+  supported_grades: Array<5 | 6 | 7>
+  verification_status: string
+}
+
+export interface BibleLearningCategory {
+  id: string
+  name: string
+  description: string
+  topics: BibleLearningTopic[]
+}
+
+export interface BibleLearningOptions {
+  learner_name: string
+  grade: 5 | 6 | 7
+  catalog_version: string
+  scripture_text_policy: 'references_and_paraphrases_only'
+  categories: BibleLearningCategory[]
+  question_counts: [5]
+}
+
+export interface BibleLearningGenerateRequest {
+  request_id: string
+  category_id: string
+  topic_id: string
+  difficulty: 'Easy' | 'Medium' | 'Hard'
+  question_count: 5
+}
+
+export interface BibleLearningLesson {
+  assessment_id: number
+  catalog_version: string
+  category_id: string
+  category: string
+  topic_id: string
+  topic: string
+  grade: 5 | 6 | 7
+  difficulty: 'Easy' | 'Medium' | 'Hard'
+  lesson_title: string
+  objectives: string[]
+  scripture_references: string[]
+  scripture_summary: string
+  scripture_text_policy: 'references_and_paraphrases_only'
+  story_or_explanation: string
+  spiritual_lessons: string[]
+  practical_examples: string[]
+  reflection_questions: string[]
+  questions: LearnerPracticeQuestion[]
+  quiz_path: string
+}
+
+export interface BibleLearningLibraryItem {
+  assessment_id: number
+  category_id: string
+  category: string
+  topic_id: string
+  topic: string
+  lesson_title: string
+  scripture_references: string[]
+  created_at: string
+  assessment_status: LearningLibraryStatus
+  allowed_actions: LearningLibraryAction[]
+  lesson_path: string
+  quiz_path: string
+}
+
+export interface BibleLearningLibraryPage {
+  items: BibleLearningLibraryItem[]
+  next_cursor: string | null
+}
+
+export interface BibleLearningLibraryFilters {
+  categoryId?: string
+  topicId?: string
+  status?: LearningLibraryStatus
+  cursor?: string
+  limit?: number
+}
+
 export interface LearnerPracticeQuestion {
   id: number
   question: string
