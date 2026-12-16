@@ -9,6 +9,7 @@ import QuestionCountPicker from '../components/practice/QuestionCountPicker'
 import SetupFieldRow from '../components/practice/SetupFieldRow'
 import StepIndicator from '../components/practice/StepIndicator'
 import { useUI } from '../components/ui/UIContext'
+import LoadingIndicator from '../components/ui/LoadingIndicator'
 import { SETUP_FIELDS, type SetupField } from '../data/practiceContent'
 import { usePractice } from '../practice/PracticeContext'
 import { ApiError, apiClient } from '../api/client'
@@ -188,8 +189,8 @@ export default function PracticePage() {
       <div className="practice__column"><DifficultyPicker value={difficulty} onChange={setDifficulty} /><QuestionCountPicker value={questions} onChange={setQuestions} options={options?.question_counts} /></div>
     </div>
     <div className="practice__actions"><KitoTipCard strand={values.strand} /><div className="practice__cta">
-      {learnerMode ? <button type="button" className="practice__start" onClick={() => void startLearning()} disabled={learningLoading || loading || Boolean(selectionError) || !options || !aiLearningAvailable}>{learningLoading ? 'Creating Your Lesson…' : 'Learn This Topic'}{!learningLoading && <ArrowRightIcon size={19} />}</button> : null}
-      <button type="button" className="practice__start practice__start--secondary" onClick={() => void startPractice()} disabled={loading || learningLoading || Boolean(selectionError) || (learnerMode && !options)}>{loading ? 'Preparing Questions…' : 'Start Practice Now'}{!loading && <ArrowRightIcon size={19} />}</button>
+      {learnerMode ? <button type="button" className="practice__start" onClick={() => void startLearning()} disabled={learningLoading || loading || Boolean(selectionError) || !options || !aiLearningAvailable}>{learningLoading ? <><LoadingIndicator compact label="" /> Creating Your Lesson…</> : <>Learn This Topic <ArrowRightIcon size={19} /></>}</button> : null}
+      <button type="button" className="practice__start practice__start--secondary" onClick={() => void startPractice()} disabled={loading || learningLoading || Boolean(selectionError) || (learnerMode && !options)}>{loading ? <><LoadingIndicator compact label="" /> Preparing Questions…</> : <>Start Practice Now <ArrowRightIcon size={19} /></>}</button>
       <p className="practice__note"><ShieldCheckIcon size={17} />Questions are private to your learner session.</p>
     </div></div>
     {learnerMode && recent.length > 0 ? <section className="practice-recent" aria-labelledby="recent-practice-title"><h2 id="recent-practice-title">Recent Practice</h2><div>{recent.map((item) => <button type="button" key={item.assessment_id} onClick={() => navigate(`/learner/practice/${item.assessment_id}`)}><span><strong>{item.subject}</strong> · {item.strand}</span><em className={`assessment-status assessment-status--${item.status}`}>{item.status.replace('_', ' ')}</em></button>)}</div></section> : null}

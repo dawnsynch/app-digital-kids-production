@@ -1,36 +1,45 @@
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 from time import perf_counter
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select, update
+from openai import APIConnectionError, APIStatusError, APITimeoutError, RateLimitError
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..access import ensure_assessment_access
 from ..config import get_settings
 from ..database import get_db
-from ..models import Assignment, AssessmentAttempt, AssessmentAuditEvent, Student, User
+from ..models import AssessmentAttempt, AssessmentAuditEvent, Assignment, Student, User
 from ..schemas import (
     AssessmentActionRequest,
     AssessmentStatusResponse,
+    LearnerAssessmentListItem,
     LearnerAssessmentSubmissionReceipt,
     LearnerAssessmentSubmissionRequest,
-    LearnerAssessmentListItem,
     LearnerReleasedFeedback,
     ParentAssessmentDetail,
     ParentAssessmentListItem,
+    ParentAssessmentPage,
     RevisionSubmitResponse,
 )
 from ..security import require_learner, require_parent
 from ..services.security_controls import ACADEMIC_PURPOSES, AI_PURPOSE, require_student_consent
+from ..services.assignments import (
+    as_utc,
+    assignment_audit,
+    decode_cursor,
+    encode_cursor,
+)
+from ..services.openai_service import mark_revision_answers
 from ..services.admin_controls import require_operation_enabled
 from ..services.ai_governance import fail_ai_operation, finalize_ai_operation, reserve_ai_operation
-from ..services.openai_service import mark_revision_answers
-from ..services.assignments import as_utc, assignment_audit
 
 router = APIRouter(prefix="/revision", tags=["assessment workflow"])
 settings = get_settings()
+logger = logging.getLogger(__name__)
 
 SUBMITTED_STATES = {"submitted", "marking", "marking_failed", "needs_review", "marked", "released"}
 PARENT_VISIBLE_STATES = {"submitted", "marking", "marking_failed", "needs_review", "marked", "released"}
@@ -40,6 +49,53 @@ def _marking_provider() -> tuple[str, str]:
     if settings.mock_ai_mode or not settings.openai_api_key or settings.openai_api_key.startswith("replace"):
         return "mock", "deterministic-mock"
     return "openai", settings.openai_model
+
+
+def _marking_failure(error: Exception) -> tuple[str, int, str, bool]:
+    """Return a safe category, HTTP status, message and retryability flag."""
+    if isinstance(error, RateLimitError) or getattr(error, "status_code", None) == 429:
+        return "provider_rate_limit", 429, "AI marking is busy. Your submission is saved. Please try again shortly.", True
+    if isinstance(error, (APITimeoutError, TimeoutError)):
+        return "provider_timeout", 503, "AI marking timed out. Your submission is saved. Please retry.", True
+    if isinstance(error, APIConnectionError):
+        return "provider_connection", 503, "AI marking is temporarily unavailable. Your submission is saved. Please retry.", True
+    if isinstance(error, APIStatusError):
+        status_code = getattr(error, "status_code", 0)
+        if status_code in {408, 409, 500, 502, 503, 504}:
+            return "provider_transient", 503, "AI marking is temporarily unavailable. Your submission is saved. Please retry.", True
+        return "provider_rejected", 502, "AI marking could not process this assessment safely. Your submission is saved.", False
+    if isinstance(error, (ValueError, TypeError, json.JSONDecodeError)):
+        return "invalid_provider_output", 502, "AI marking returned an invalid result. Your submission is saved.", False
+    return "unexpected_marking_error", 503, "AI marking is temporarily unavailable. Your submission is saved. Please retry.", True
+
+
+def _record_marking_failure(
+    db: Session,
+    *,
+    assessment_id: int,
+    request_id: str,
+    parent: User,
+    category: str,
+    retryable: bool,
+) -> None:
+    """Recover the locally reserved assessment without retaining provider content."""
+    db.rollback()
+    attempt = db.get(AssessmentAttempt, assessment_id)
+    if not attempt or attempt.status != "marking" or attempt.marking_request_id != request_id:
+        return
+    attempt.status = "marking_failed"
+    attempt.marking_error = "Marking could not be completed safely"
+    _audit(
+        db,
+        attempt,
+        parent,
+        "marking_failed",
+        "marking",
+        "marking_failed",
+        attempt.marking_version + 1,
+        {"category": category, "retryable": retryable},
+    )
+    db.commit()
 
 
 def _utc_now() -> datetime:
@@ -325,7 +381,7 @@ def learner_assessments(
 
 
 @router.get("/parent/assessments", response_model=list[ParentAssessmentListItem])
-def parent_assessments(
+def parent_assessments_legacy(
     student_id: int | None = Query(default=None),
     assessment_status: str | None = Query(default=None, alias="status"),
     db: Session = Depends(get_db),
@@ -355,6 +411,57 @@ def parent_assessments(
         }
         for attempt, student in db.execute(query).all()
     ]
+
+
+@router.get("/parent/assessments/page", response_model=ParentAssessmentPage)
+def parent_assessments(
+    student_id: int | None = Query(default=None),
+    assessment_status: str | None = Query(default=None, alias="status"),
+    cursor: str | None = Query(default=None, min_length=1, max_length=512),
+    limit: int = Query(default=8, ge=1, le=25),
+    db: Session = Depends(get_db),
+    parent: User = Depends(require_parent),
+):
+    if assessment_status and assessment_status not in PARENT_VISIBLE_STATES:
+        raise HTTPException(status_code=422, detail="Unsupported assessment status filter")
+    query = (
+        select(AssessmentAttempt, Student)
+        .join(Student, Student.id == AssessmentAttempt.student_id)
+        .where(Student.parent_id == parent.id, AssessmentAttempt.status.in_(PARENT_VISIBLE_STATES))
+        .order_by(AssessmentAttempt.submitted_at.desc(), AssessmentAttempt.id.desc())
+    )
+    if student_id is not None:
+        owned = db.scalar(select(Student.id).where(Student.id == student_id, Student.parent_id == parent.id))
+        if not owned:
+            raise HTTPException(status_code=404, detail="Learner not found")
+        query = query.where(AssessmentAttempt.student_id == student_id)
+    if assessment_status:
+        query = query.where(AssessmentAttempt.status == assessment_status)
+    if cursor:
+        cursor_time, cursor_id = decode_cursor(cursor)
+        query = query.where(
+            or_(
+                AssessmentAttempt.submitted_at < cursor_time,
+                and_(AssessmentAttempt.submitted_at == cursor_time, AssessmentAttempt.id < cursor_id),
+            )
+        )
+    rows = db.execute(query.limit(limit + 1)).all()
+    visible = rows[:limit]
+    items = [
+        {
+            "assessment_id": attempt.id, "student_id": student.id, "learner_name": student.name,
+            "grade": attempt.grade, "term": attempt.term, "subject": attempt.subject, "strand": attempt.topic,
+            "status": attempt.status, "submitted_at": attempt.submitted_at,
+            "marking_completed_at": attempt.marking_completed_at, "released_at": attempt.released_at,
+        }
+        for attempt, student in visible
+    ]
+    next_cursor = None
+    if len(rows) > limit and visible:
+        last_attempt = visible[-1][0]
+        if last_attempt.submitted_at:
+            next_cursor = encode_cursor(last_attempt.submitted_at, last_attempt.id)
+    return {"items": items, "next_cursor": next_cursor}
 
 
 @router.get("/parent/assessments/{assessment_id}", response_model=ParentAssessmentDetail)
@@ -415,16 +522,33 @@ def mark_parent_assessment(
         operation_type="assessment_marking", request_reference=payload.request_id,
         parent_id=parent.id, student_id=attempt.student_id,
     )
-    attempt.status = "marking"
-    attempt.marking_request_id = payload.request_id
-    attempt.marking_requested_at = _utc_now()
-    attempt.marking_error = None
-    _audit(db, attempt, parent, "marking_requested", previous_status, "marking", attempt.marking_version + 1)
     try:
+        reserved = db.execute(
+            update(AssessmentAttempt)
+            .where(AssessmentAttempt.id == attempt.id, AssessmentAttempt.status == previous_status)
+            .values(
+                status="marking",
+                marking_request_id=payload.request_id,
+                marking_requested_at=_utc_now(),
+                marking_error=None,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        if reserved.rowcount != 1:
+            fail_ai_operation(ai_reservation.id, provider_called=False)
+            db.rollback()
+            current = db.get(AssessmentAttempt, attempt.id)
+            if current and current.status in {"needs_review", "marked", "released"} and current.result_json:
+                return parent_assessment_detail(assessment_id, db, parent)
+            raise HTTPException(status_code=409, detail="Marking is already in progress")
+        db.expire_all()
+        attempt = db.get(AssessmentAttempt, assessment_id)
+        assert attempt is not None
+        _audit(db, attempt, parent, "marking_requested", previous_status, "marking", attempt.marking_version + 1)
         db.commit()
     except IntegrityError:
-        db.rollback()
         fail_ai_operation(ai_reservation.id, provider_called=False)
+        db.rollback()
         duplicate = db.scalar(select(AssessmentAttempt).where(AssessmentAttempt.marking_request_id == payload.request_id))
         if duplicate and duplicate.id == attempt.id and duplicate.result_json:
             return parent_assessment_detail(assessment_id, db, parent)
@@ -432,14 +556,40 @@ def mark_parent_assessment(
 
     try:
         result = _validate_result(attempt, mark_revision_answers(_questions(attempt), _stored_answers(attempt)))
-    except Exception:
+    except Exception as error:
         fail_ai_operation(ai_reservation.id, provider_called=True)
-        db.refresh(attempt)
-        attempt.status = "marking_failed"
-        attempt.marking_error = "Marking could not be completed safely"
-        _audit(db, attempt, parent, "marking_failed", "marking", "marking_failed", attempt.marking_version + 1)
-        db.commit()
-        raise HTTPException(status_code=503, detail="Marking could not be completed safely. Please retry.") from None
+        category, status_code, message, retryable = _marking_failure(error)
+        try:
+            _record_marking_failure(
+                db,
+                assessment_id=assessment_id,
+                request_id=payload.request_id,
+                parent=parent,
+                category=category,
+                retryable=retryable,
+            )
+        except SQLAlchemyError:
+            db.rollback()
+            logger.exception(
+                "assessment_marking_failure_recovery assessment_id=%s request_id=%s category=database_recovery_failed",
+                assessment_id,
+                payload.request_id,
+            )
+        logger.warning(
+            "assessment_marking assessment_id=%s request_id=%s outcome=failed category=%s "
+            "provider=%s model=%s latency_ms=%s sdk_max_retries=%s retryable=%s exception_type=%s",
+            assessment_id,
+            payload.request_id,
+            category,
+            provider,
+            model,
+            round((perf_counter() - started_at) * 1000),
+            settings.openai_retry_count if provider == "openai" else 0,
+            retryable,
+            type(error).__name__,
+        )
+        headers = {"Retry-After": "5"} if status_code in {429, 503} and retryable else None
+        raise HTTPException(status_code=status_code, detail=message, headers=headers) from None
 
     db.refresh(attempt)
     attempt.result_json = json.dumps(result, ensure_ascii=False)
@@ -460,20 +610,51 @@ def mark_parent_assessment(
     )
     try:
         db.commit()
-    except SQLAlchemyError:
+    except SQLAlchemyError as error:
         db.rollback()
         fail_ai_operation(ai_reservation.id, provider_called=True, status="persistence_failed")
-        attempt = db.get(AssessmentAttempt, assessment_id)
-        if attempt and attempt.status == "marking" and attempt.marking_request_id == payload.request_id:
-            attempt.status = "marking_failed"
-            attempt.marking_error = "Marking could not be completed safely"
-            _audit(db, attempt, parent, "marking_failed", "marking", "marking_failed", attempt.marking_version + 1)
-            db.commit()
+        try:
+            _record_marking_failure(
+                db,
+                assessment_id=assessment_id,
+                request_id=payload.request_id,
+                parent=parent,
+                category="database_persistence",
+                retryable=True,
+            )
+        except SQLAlchemyError:
+            db.rollback()
+            logger.exception(
+                "assessment_marking_failure_recovery assessment_id=%s request_id=%s category=database_recovery_failed",
+                assessment_id,
+                payload.request_id,
+            )
+        logger.error(
+            "assessment_marking assessment_id=%s request_id=%s outcome=failed category=database_persistence "
+            "provider=%s model=%s latency_ms=%s exception_type=%s",
+            assessment_id,
+            payload.request_id,
+            provider,
+            model,
+            round((perf_counter() - started_at) * 1000),
+            type(error).__name__,
+        )
         raise HTTPException(
             status_code=503,
             detail="The AI result could not be saved safely. Your submission is unchanged. Please refresh before retrying.",
             headers={"Retry-After": "5"},
         ) from None
+    logger.info(
+        "assessment_marking assessment_id=%s request_id=%s outcome=completed provider=%s model=%s "
+        "latency_ms=%s sdk_max_retries=%s marking_version=%s",
+        assessment_id,
+        payload.request_id,
+        provider,
+        model,
+        round((perf_counter() - started_at) * 1000),
+        settings.openai_retry_count if provider == "openai" else 0,
+        attempt.marking_version,
+    )
     return parent_assessment_detail(assessment_id, db, parent)
 
 

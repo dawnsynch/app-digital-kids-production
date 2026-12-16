@@ -29,7 +29,7 @@ import type {
   PrivacyStatus,
   ConsentPurpose,
   ParentAssessmentDetail,
-  ParentAssessmentListItem,
+  ParentAssessmentPage,
   ParentDashboardResponse,
   AssessmentStatusResponse,
   ActivityPage,
@@ -245,12 +245,14 @@ export class ApiClient {
     this.request<LearnerAssignmentStartResponse>(`/learner/assignments/${assignmentId}/start`, {
       method: 'POST', body: { request_id: requestId },
     })
-  parentAssessments = (filters: { studentId?: number; status?: string } = {}) => {
+  parentAssessments = (filters: { studentId?: number; status?: string; cursor?: string; limit?: number } = {}) => {
     const query = new URLSearchParams()
     if (filters.studentId) query.set('student_id', String(filters.studentId))
     if (filters.status) query.set('status', filters.status)
+    if (filters.cursor) query.set('cursor', filters.cursor)
+    if (filters.limit) query.set('limit', String(filters.limit))
     const suffix = query.size ? `?${query}` : ''
-    return this.request<ParentAssessmentListItem[]>(`/revision/parent/assessments${suffix}`)
+    return this.request<ParentAssessmentPage>(`/revision/parent/assessments/page${suffix}`)
   }
   parentDashboard = (options: { studentId?: number; reviewCursor?: string; reviewLimit?: number; recentLimit?: number } = {}) => {
     const query = new URLSearchParams()

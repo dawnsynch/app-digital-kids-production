@@ -60,6 +60,19 @@ def _answers(assessment: dict, suffix: str = "complete answer") -> list[dict]:
     return [{"question_id": question["id"], "answer": f"{suffix} {question['id']}"} for question in assessment["questions"]]
 
 
+def _submitted_assessment(client: TestClient, label: str) -> tuple[dict, dict, int]:
+    parent, _, learner = _family(client, label)
+    assessment = _assessment(client, learner)
+    assessment_id = assessment["assessment_id"]
+    response = client.post(
+        f"/revision/learner/{assessment_id}/submit",
+        json={"request_id": f"submission_{uuid4().hex}", "answers": _answers(assessment)},
+        headers=_headers(learner["access_token"]),
+    )
+    assert response.status_code == 200
+    return parent, learner, assessment_id
+
+
 def test_full_submission_mark_review_release_and_audit_lifecycle(client: TestClient):
     parent, _, learner = _family(client, "Lifecycle")
     assessment = _assessment(client, learner)
@@ -256,7 +269,7 @@ def test_marking_failure_invalid_output_and_retry(client: TestClient, monkeypatc
         json={"request_id": failed_key},
         headers=parent_headers,
     )
-    assert failed.status_code == 503
+    assert failed.status_code == 502
     with SessionLocal() as db:
         attempt = db.get(AssessmentAttempt, assessment_id)
         assert attempt is not None
@@ -283,24 +296,48 @@ def test_marking_failure_invalid_output_and_retry(client: TestClient, monkeypatc
         assert [event.event_type for event in events].count("marking_completed") == 1
 
 
-def test_marking_persistence_failure_recovers_without_result(client: TestClient, monkeypatch):
-    parent, _, learner = _family(client, "Persistence Recovery")
-    assessment = _assessment(client, learner)
-    assessment_id = assessment["assessment_id"]
-    assert client.post(
-        f"/revision/learner/{assessment_id}/submit",
-        json={"request_id": f"submission_{uuid4().hex}", "answers": _answers(assessment)},
-        headers=_headers(learner["access_token"]),
-    ).status_code == 200
+def test_marking_failure_categories_are_safe_and_recoverable(client: TestClient, monkeypatch):
+    cases = [
+        (TimeoutError("provider took too long"), 503, "timed out", "provider_timeout"),
+        (type("ProviderRateLimit", (Exception,), {"status_code": 429})("busy"), 429, "busy", "provider_rate_limit"),
+        (ValueError("malformed provider output with private details"), 502, "invalid result", "invalid_provider_output"),
+    ]
+    for index, (provider_error, expected_status, expected_copy, expected_category) in enumerate(cases):
+        parent, _, assessment_id = _submitted_assessment(client, f"Failure Category {index}")
 
+        def fail_marking(*_args, error=provider_error):
+            raise error
+
+        monkeypatch.setattr("backend.app.routes.assessment_workflow.mark_revision_answers", fail_marking)
+        failed = client.post(
+            f"/revision/parent/assessments/{assessment_id}/mark",
+            json={"request_id": f"marking_{uuid4().hex}"},
+            headers=_headers(parent["access_token"]),
+        )
+        assert failed.status_code == expected_status
+        assert expected_copy in failed.json()["detail"]
+        assert "private details" not in failed.text
+        with SessionLocal() as db:
+            attempt = db.get(AssessmentAttempt, assessment_id)
+            assert attempt is not None
+            assert attempt.status == "marking_failed"
+            event = db.scalars(
+                select(AssessmentAuditEvent)
+                .where(
+                    AssessmentAuditEvent.assessment_id == assessment_id,
+                    AssessmentAuditEvent.event_type == "marking_failed",
+                )
+            ).one()
+            assert expected_category in (event.metadata_json or "")
+
+
+def test_marking_persistence_failure_recovers_without_result(client: TestClient, monkeypatch):
+    parent, _, assessment_id = _submitted_assessment(client, "Persistence Recovery")
     session_class = SessionLocal.class_
     original_commit = session_class.commit
 
     def fail_result_commit(session):
-        if any(
-            isinstance(item, AssessmentAttempt) and item.status == "needs_review" and item.result_json
-            for item in session.identity_map.values()
-        ):
+        if any(isinstance(item, AssessmentAttempt) and item.status == "needs_review" and item.result_json for item in session.identity_map.values()):
             raise OperationalError("UPDATE assessment_attempts", {}, RuntimeError("database is locked"))
         return original_commit(session)
 
@@ -318,3 +355,58 @@ def test_marking_persistence_failure_recovers_without_result(client: TestClient,
         assert attempt.status == "marking_failed"
         assert attempt.result_json is None
         assert attempt.marking_version == 0
+
+
+def test_marking_in_progress_and_completed_states_do_not_call_provider(client: TestClient, monkeypatch):
+    parent, _, assessment_id = _submitted_assessment(client, "State Protection")
+    with SessionLocal() as db:
+        attempt = db.get(AssessmentAttempt, assessment_id)
+        assert attempt is not None
+        attempt.status = "marking"
+        attempt.marking_request_id = f"active_{uuid4().hex}"
+        db.commit()
+
+    calls = 0
+
+    def should_not_mark(*_args):
+        nonlocal calls
+        calls += 1
+        raise AssertionError("provider must not be called")
+
+    monkeypatch.setattr("backend.app.routes.assessment_workflow.mark_revision_answers", should_not_mark)
+    response = client.post(
+        f"/revision/parent/assessments/{assessment_id}/mark",
+        json={"request_id": f"duplicate_{uuid4().hex}"},
+        headers=_headers(parent["access_token"]),
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Marking is already in progress"
+    assert calls == 0
+
+
+def test_parent_assessment_directory_uses_stable_cursor_pagination(client: TestClient):
+    parent, _, learner = _family(client, "Assessment Paging")
+    assessment_ids: list[int] = []
+    for _ in range(2):
+        assessment = _assessment(client, learner)
+        assessment_ids.append(assessment["assessment_id"])
+        assert client.post(
+            f"/revision/learner/{assessment['assessment_id']}/submit",
+            json={"request_id": f"submission_{uuid4().hex}", "answers": _answers(assessment)},
+            headers=_headers(learner["access_token"]),
+        ).status_code == 200
+
+    first = client.get(
+        "/revision/parent/assessments/page?status=submitted&limit=1",
+        headers=_headers(parent["access_token"]),
+    )
+    assert first.status_code == 200
+    assert [item["assessment_id"] for item in first.json()["items"]] == [assessment_ids[-1]]
+    assert first.json()["next_cursor"]
+    second = client.get(
+        f"/revision/parent/assessments/page?status=submitted&limit=1&cursor={first.json()['next_cursor']}",
+        headers=_headers(parent["access_token"]),
+    )
+    assert second.status_code == 200
+    assert [item["assessment_id"] for item in second.json()["items"]] == [assessment_ids[0]]
+    assert second.json()["next_cursor"] is None

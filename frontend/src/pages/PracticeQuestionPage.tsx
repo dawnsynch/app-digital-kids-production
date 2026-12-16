@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { ArrowRightIcon } from '../components/icons/Icons'
+import LoadingIndicator from '../components/ui/LoadingIndicator'
 import { usePractice } from '../practice/PracticeContext'
 
 export default function PracticeQuestionPage() {
@@ -115,7 +116,7 @@ export default function PracticeQuestionPage() {
       {unanswered > 0 ? <div className="practice__error" role="alert">{unanswered} question{unanswered === 1 ? ' is' : 's are'} unanswered. You may submit, but unanswered questions will be locked as blank.</div> : null}
       <div className="practice-review__list">{assessment.questions.map((item, itemIndex) => <article key={item.id} className="practice-review__item"><strong>Question {itemIndex + 1}</strong><h3>{item.question}</h3><p>{drafts[item.id] || 'Not answered'}</p><button type="button" onClick={() => { setIndex(itemIndex); setReviewing(false) }}>Edit Answer</button></article>)}</div>
       {error ? <div className="practice__error" role="alert">{error}</div> : null}
-      <div className="practice-review__submit"><p>Submitting creates a final, immutable answer snapshot.</p><button type="button" className="practice__start" disabled={loading} onClick={() => void submit()}>{loading ? 'Submitting…' : 'Submit Final Answers'} <ArrowRightIcon size={17} /></button></div>
+      <div className="practice-review__submit" aria-busy={loading}><div><strong>Ready to finish?</strong><p>Submitting creates a final, immutable answer snapshot.</p>{loading ? <span role="status" aria-live="polite">Saving your final answers securely…</span> : null}</div><button type="button" className="practice__start practice-review__final-button" disabled={loading} onClick={() => void submit()}>{loading ? <><LoadingIndicator compact label="" /> Submitting Final Answers…</> : <>Submit Final Answers <ArrowRightIcon size={17} /></>}</button></div>
     </section>
   }
 

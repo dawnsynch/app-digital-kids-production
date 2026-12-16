@@ -53,7 +53,9 @@ export default function AppLayout() {
   }, [navOpen])
 
   useEffect(() => {
-    window.scrollTo({ top: 0 })
+    const content = document.querySelector<HTMLElement>('.app__content')
+    if (content && window.matchMedia('(min-width: 1025px)').matches) content.scrollTo({ top: 0 })
+    else window.scrollTo({ top: 0 })
   }, [location.pathname])
 
   const select = (id: string, label: string) => {

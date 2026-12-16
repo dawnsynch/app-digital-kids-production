@@ -104,19 +104,20 @@ def mock_marking(questions: list[dict], answers: list[dict]) -> dict:
     for question in questions:
         qid = question["id"]
         total_marks = float(question.get("marks", 2))
-        answer = answer_map.get(qid, "").strip()
-        awarded = total_marks if len(answer) > 20 else (total_marks / 2 if answer else 0)
+        submitted_answer = answer_map.get(qid, "")
+        normalized_answer = submitted_answer.strip()
+        awarded = total_marks if len(normalized_answer) > 20 else (total_marks / 2 if normalized_answer else 0)
         score += awarded
         total += total_marks
         marked.append(
             {
                 "question_id": qid,
                 "question": question["question"],
-                "student_answer": answer,
+                "student_answer": submitted_answer,
                 "expected_answer": question["expected_answer"],
                 "marks_awarded": awarded,
                 "total_marks": total_marks,
-                "feedback": "Good attempt. Add clearer explanation and examples to improve." if answer else "No answer provided.",
+                "feedback": "Good attempt. Add clearer explanation and examples to improve." if normalized_answer else "No answer provided.",
             }
         )
 

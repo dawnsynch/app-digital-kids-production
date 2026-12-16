@@ -37,6 +37,33 @@
   pointer-events: auto;
 }
 
+@media (min-width: 1025px) {
+  .app {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .app__body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100%;
+  }
+
+  .app__content {
+    height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+  }
+}
+
 /* --------------------------------- sidebar -------------------------------- */
 
 .sidebar {

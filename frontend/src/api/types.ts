@@ -642,6 +642,11 @@ export interface ParentAssessmentListItem {
   released_at: string | null
 }
 
+export interface ParentAssessmentPage {
+  items: ParentAssessmentListItem[]
+  next_cursor: string | null
+}
+
 export interface AssessmentAuditEvent {
   event_type: string
   actor_user_id: number
