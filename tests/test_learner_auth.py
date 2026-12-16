@@ -4,8 +4,9 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from backend.app.config import get_settings
 from backend.app.database import SessionLocal
-from backend.app.models import LearnerHandoff, LearnerSession, User
+from backend.app.models import LearnerHandoff, LearnerSession, SecurityAuditEvent, User
 
 
 def _headers(token: str) -> dict[str, str]:
@@ -59,6 +60,10 @@ def _redeem(client: TestClient, challenge: str, pin: str = "246810") -> dict:
     return response.json()
 
 
+def _direct_login(client: TestClient, login_id: str, pin: str = "246810"):
+    return client.post("/auth/learner/login", json={"login_id": login_id, "pin": pin})
+
+
 def test_parent_configures_hashed_pin_with_reverification_and_ownership(client: TestClient):
     parent_a = _parent(client, "PIN Owner")
     parent_b = _parent(client, "Other Parent")
@@ -89,7 +94,14 @@ def test_parent_configures_hashed_pin_with_reverification_and_ownership(client: 
         f"/students/{student['id']}/learner-access",
         headers=_headers(parent_a["access_token"]),
     )
-    assert status.json() == {"student_id": student["id"], "pin_configured": True, "access_enabled": True}
+    access = status.json()
+    assert access["student_id"] == student["id"]
+    assert access["pin_configured"] is True
+    assert access["access_enabled"] is True
+    assert access["independent_login_enabled"] is True
+    assert access["login_id"].startswith("lk_")
+    assert len(access["login_id"]) >= 20
+    assert student["name"].lower().replace(" ", "") not in access["login_id"]
 
     with SessionLocal() as db:
         learner = db.scalar(select(User).where(User.student_id == student["id"]))
@@ -196,3 +208,143 @@ def test_parent_disablement_revokes_sessions_and_future_handoffs(client: TestCli
         f"/students/{student['id']}/learner-handoff",
         headers=_headers(parent["access_token"]),
     ).status_code == 409
+
+
+def test_independent_login_reuses_scoped_session_and_is_enumeration_safe(client: TestClient):
+    parent = _parent(client, "Independent Parent")
+    student = _student(client, parent, "Independent Learner")
+    _configure(client, parent, student)
+    access = client.get(
+        f"/students/{student['id']}/learner-access",
+        headers=_headers(parent["access_token"]),
+    ).json()
+
+    unknown = _direct_login(client, "lk_abcdefghijklmnopqrstuvwxyz", "000000")
+    incorrect = _direct_login(client, access["login_id"], "000000")
+    assert unknown.status_code == incorrect.status_code == 401
+    assert unknown.json() == incorrect.json() == {
+        "detail": "Unable to sign in with those learner credentials"
+    }
+
+    authenticated = _direct_login(client, access["login_id"])
+    assert authenticated.status_code == 200
+    learner_headers = _headers(authenticated.json()["access_token"])
+    assert client.get("/auth/learner/me", headers=learner_headers).json()["learner"]["id"] == student["id"]
+    assert client.get("/parent/dashboard", headers=learner_headers).status_code == 403
+    assert client.get("/admin/dashboard", headers=learner_headers).status_code == 403
+
+    with SessionLocal() as db:
+        events = db.scalars(
+            select(SecurityAuditEvent).where(SecurityAuditEvent.event_type == "learner_independent_login")
+        ).all()
+        assert {event.outcome for event in events} >= {"success", "failure"}
+        assert all(access["login_id"] not in (event.metadata_json or "") for event in events)
+        assert all("246810" not in (event.metadata_json or "") for event in events)
+
+
+def test_pin_reset_rotation_policy_and_parent_revocation_invalidate_sessions(client: TestClient):
+    parent = _parent(client, "Manage Login Parent")
+    student = _student(client, parent, "Managed Login Learner")
+    _configure(client, parent, student)
+    parent_headers = _headers(parent["access_token"])
+    first_status = client.get(f"/students/{student['id']}/learner-access", headers=parent_headers).json()
+    first_login_id = first_status["login_id"]
+    first_session = _direct_login(client, first_login_id).json()["access_token"]
+
+    _configure(client, parent, student, pin="135790")
+    assert client.get("/auth/learner/me", headers=_headers(first_session)).status_code == 401
+    assert _direct_login(client, first_login_id, "246810").status_code == 401
+    replacement = _direct_login(client, first_login_id, "135790")
+    assert replacement.status_code == 200
+
+    rotated = client.post(
+        f"/students/{student['id']}/learner-login-id/rotate",
+        headers=parent_headers,
+        json={"parent_password": "password123"},
+    )
+    assert rotated.status_code == 200
+    second_login_id = rotated.json()["login_id"]
+    assert second_login_id != first_login_id
+    assert _direct_login(client, first_login_id, "135790").status_code == 401
+    second_session = _direct_login(client, second_login_id, "135790").json()["access_token"]
+    assert client.get("/auth/learner/me", headers=_headers(replacement.json()["access_token"])).status_code == 401
+
+    disabled = client.post(
+        f"/students/{student['id']}/learner-independent-access",
+        headers=parent_headers,
+        json={"parent_password": "password123", "enabled": False},
+    )
+    assert disabled.status_code == 200
+    assert disabled.json()["independent_login_enabled"] is False
+    assert client.get("/auth/learner/me", headers=_headers(second_session)).status_code == 401
+    assert _direct_login(client, second_login_id, "135790").status_code == 403
+
+    # Disabling independent login does not remove the accepted assisted flow.
+    assisted = _redeem(client, _handoff(client, parent, student), pin="135790")
+    assert client.get("/auth/learner/me", headers=_headers(assisted["access_token"])).status_code == 200
+
+    enabled = client.post(
+        f"/students/{student['id']}/learner-independent-access",
+        headers=parent_headers,
+        json={"parent_password": "password123", "enabled": True},
+    )
+    assert enabled.status_code == 200
+    direct = _direct_login(client, second_login_id, "135790").json()["access_token"]
+    revoked = client.post(
+        f"/students/{student['id']}/learner-sessions/revoke",
+        headers=parent_headers,
+        json={"parent_password": "password123"},
+    )
+    assert revoked.status_code == 200
+    assert client.get("/auth/learner/me", headers=_headers(direct)).status_code == 401
+
+
+def test_independent_login_lockout_suspension_and_consent_restrictions(client: TestClient, monkeypatch):
+    parent = _parent(client, "Restricted Parent")
+    student = _student(client, parent, "Restricted Learner")
+    _configure(client, parent, student)
+    parent_headers = _headers(parent["access_token"])
+    login_id = client.get(f"/students/{student['id']}/learner-access", headers=parent_headers).json()["login_id"]
+
+    for _ in range(5):
+        assert _direct_login(client, login_id, "000000").status_code == 401
+    limited = _direct_login(client, login_id)
+    assert limited.status_code == 429
+    assert int(limited.headers["retry-after"]) >= 1
+
+    with SessionLocal() as db:
+        learner = db.scalar(select(User).where(User.student_id == student["id"]))
+        assert learner
+        learner.pin_locked_until = None
+        learner.is_active = False
+        db.commit()
+    restricted = _direct_login(client, login_id)
+    assert restricted.status_code == 403
+    assert restricted.json() == {
+        "detail": "Learner sign-in is unavailable. Ask a parent or guardian for help."
+    }
+
+    with SessionLocal() as db:
+        learner = db.scalar(select(User).where(User.student_id == student["id"]))
+        assert learner
+        learner.is_active = True
+        parent_user = db.get(User, learner.parent_id)
+        assert parent_user
+        parent_user.is_active = False
+        db.commit()
+    assert _direct_login(client, login_id).status_code == 403
+
+    with SessionLocal() as db:
+        learner = db.scalar(select(User).where(User.student_id == student["id"]))
+        assert learner
+        parent_user = db.get(User, learner.parent_id)
+        assert parent_user
+        parent_user.is_active = True
+        db.commit()
+    enforced = get_settings().model_copy(update={"app_env": "development", "guardian_consent_enforcement": True})
+    monkeypatch.setattr("backend.app.services.security_controls.get_settings", lambda: enforced)
+    blocked = _direct_login(client, login_id)
+    assert blocked.status_code == 403
+    assert blocked.json() == {
+        "detail": "Learner sign-in is unavailable. Ask a parent or guardian for help."
+    }

@@ -19,6 +19,8 @@ async function registerParent(page: Page, label = 'Secure Parent') {
   await page.getByRole('checkbox', { name: /I agree to the Terms of Use/ }).check()
   await page.getByRole('checkbox', { name: /I confirm that I am a parent/ }).check()
   await page.getByRole('button', { name: /Create Parent Account/i }).click()
+  await expect(page).toHaveURL(/\/parent\/dashboard$/)
+  await page.getByRole('button', { name: 'Manage Learners' }).click()
   await expect(page).toHaveURL(/\/parent\/select-learner$/)
   return account
 }
@@ -130,10 +132,10 @@ test.describe('Phase 1C secure learner authentication', () => {
     await enterPin(page, learnerPin)
     await page.getByRole('button', { name: 'Start Learning' }).click()
     await page.getByRole('button', { name: 'Learner Sign Out' }).click()
-    await expect(page).toHaveURL(/\/parent\/sign-in$/)
-    await expect(page.getByText(/learner session was signed out securely/i)).toBeVisible()
+    await expect(page).toHaveURL(/\/learner\/sign-in$/)
+    await expect(page.getByText(/signed out safely/i)).toBeVisible()
     await page.goto('/learner/dashboard')
-    await expect(page).toHaveURL(/\/parent\/sign-in$/)
+    await expect(page).toHaveURL(/\/learner\/sign-in$/)
   })
 
   test('parent token is removed during handoff and switching needs parent sign-in', async ({ page }) => {

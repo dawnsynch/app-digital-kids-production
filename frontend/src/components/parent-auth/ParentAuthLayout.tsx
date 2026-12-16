@@ -3,7 +3,8 @@ import { IMAGES } from '../../data/images'
 
 export default function ParentAuthLayout() {
   return (
-    <main className="parent-auth-shell">
+    <main className="parent-auth-shell" id="family-access-main" tabIndex={-1}>
+      <a className="skip-link" href="#family-access-main">Skip to family access</a>
       <div className="parent-auth-shell__glow parent-auth-shell__glow--one" />
       <div className="parent-auth-shell__glow parent-auth-shell__glow--two" />
       <header className="parent-auth-brand" aria-label="Digital Kids Learning Assistant">

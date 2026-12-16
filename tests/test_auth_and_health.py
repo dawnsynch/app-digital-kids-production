@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+
 from backend.app.config import get_settings
 from backend.app.database import SessionLocal
 from backend.app.models import User
@@ -89,7 +90,7 @@ def test_duplicate_parent_email_is_rejected_case_insensitively(client: TestClien
     assert client.post("/auth/register-parent", json=payload).status_code == 201
     duplicate = client.post("/auth/register-parent", json={**payload, "email": email.upper()})
     assert duplicate.status_code == 400
-    assert duplicate.json() == {"detail": "A parent with this email already exists"}
+    assert duplicate.json() == {"detail": "Unable to create an account with those details"}
 
 
 def test_valid_and_invalid_parent_login(client: TestClient):
@@ -116,7 +117,9 @@ def test_me_rejects_missing_invalid_tampered_and_expired_tokens(client: TestClie
         settings.jwt_algorithm,
     )
     token = parent["access_token"]
-    tampered = f"{token[:-1]}{'a' if token[-1] != 'a' else 'b'}"
+    header, payload, signature = token.split(".")
+    tampered_signature = f"{'A' if signature[0] != 'A' else 'B'}{signature[1:]}"
+    tampered = f"{header}.{payload}.{tampered_signature}"
 
     assert client.get("/auth/me").status_code == 401
     assert client.get("/auth/me", headers=_auth_headers("invalid-token")).status_code == 401

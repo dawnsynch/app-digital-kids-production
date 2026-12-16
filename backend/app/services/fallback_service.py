@@ -7,7 +7,7 @@ def mock_revision_questions(grade: int, term: int, subject: str, topic: str, dif
         questions.append(
             {
                 "id": i,
-                "question": f"Grade {grade} {subject}: Explain one key idea about {topic}. Give one example.",
+                "question": f"Grade {grade} {subject} question {i}: Explain key idea {i} about {topic} and give one example.",
                 "expected_answer": f"The learner should explain a correct idea about {topic} and give a simple example.",
                 "marking_guide": "Award 1 mark for a correct explanation and 1 mark for a relevant example.",
                 "marks": 2,
@@ -15,6 +15,84 @@ def mock_revision_questions(grade: int, term: int, subject: str, topic: str, dif
             }
         )
     return {"questions": questions}
+
+
+def mock_learning_package(grade: int, subject: str, topic: str, difficulty: str, count: int) -> dict:
+    questions = mock_revision_questions(grade, 1, subject, topic, difficulty, count)["questions"]
+    return {
+        "lesson_title": f"Learning {topic}",
+        "objectives": [
+            f"Explain the main idea of {topic} in your own words.",
+            f"Use {topic} in a simple example.",
+        ],
+        "explanation": (
+            f"{topic} is an important part of {subject}. Start by identifying the main idea, "
+            "then connect it to something familiar. Work through one step at a time and check each step."
+        ),
+        "key_concepts": [f"The meaning of {topic}", "A clear step-by-step method", "Checking an answer"],
+        "worked_examples": [{
+            "title": "A guided example",
+            "problem": f"Show how you would explain one simple example of {topic}.",
+            "steps": ["Identify what the example asks.", "Apply the main idea.", "Check that the explanation is clear."],
+            "solution": f"A correct example clearly applies the main idea of {topic} and explains why it works.",
+        }],
+        "questions": questions,
+    }
+
+
+def mock_bible_learning_package(grade: int, topic: dict, difficulty: str, count: int) -> dict:
+    title = topic["title"]
+    references = ", ".join(topic["scripture_references"])
+    question_templates = [
+        {
+            "question": f"What is the main event or teaching in {title} connected with {references}?",
+            "expected_answer": f"The answer identifies the main event or teaching from the lesson about {title}.",
+            "marking_guide": "Award one mark for the correct main idea and one mark for a clear supporting detail.",
+            "skill_tested": "Identifying the main idea",
+        },
+        {
+            "question": f"Describe one important detail, action, or teaching from {title} and explain why it matters.",
+            "expected_answer": f"The answer describes an accurate detail from {title} and explains its importance.",
+            "marking_guide": "Award one mark for an accurate detail and one mark for explaining its importance.",
+            "skill_tested": "Bible knowledge and explanation",
+        },
+        {
+            "question": f"What character or spiritual lesson can a learner draw from {title}?",
+            "expected_answer": f"The answer states a reasonable character or spiritual lesson supported by {title}.",
+            "marking_guide": "Award one mark for a relevant lesson and one mark for connecting it to the topic.",
+            "skill_tested": "Interpreting a lesson",
+        },
+        {
+            "question": f"How could a Grade {grade} learner apply one lesson from {title} at home or school?",
+            "expected_answer": f"The answer gives a safe, practical action that applies a lesson from {title}.",
+            "marking_guide": "Award one mark for a practical action and one mark for a clear link to the lesson.",
+            "skill_tested": "Practical application",
+        },
+        {
+            "question": f"Summarise {title} in your own words and include one detail from the lesson.",
+            "expected_answer": f"The answer gives a clear summary of {title} and includes one accurate lesson detail.",
+            "marking_guide": "Award one mark for a clear summary and one mark for an accurate supporting detail.",
+            "skill_tested": "Summarising and recall",
+        },
+    ]
+    questions = [
+        {"id": index, **template, "marks": 2}
+        for index, template in enumerate(question_templates[:count], start=1)
+    ]
+    return {
+        "lesson_title": f"Learning from {title}",
+        "objectives": [f"Retell the main events or teaching in {title}.", "Explain one character lesson in your own words."],
+        "scripture_references": topic["scripture_references"],
+        "scripture_summary": f"This is a child-friendly paraphrase of the main events and teaching connected with {title}.",
+        "story_or_explanation": (
+            f"The lesson about {title} helps Grade {grade} learners notice choices, consequences, and hope. "
+            "Read the approved passage with a trusted adult or suitable Bible edition, then discuss the main idea."
+        ),
+        "spiritual_lessons": [f"The events or teaching in {title} invite thoughtful, caring action.", "Every person should be treated with dignity."],
+        "practical_examples": [f"Choose one action inspired by {title} to practise at home or school today."],
+        "reflection_questions": [f"What part of {title} encourages you?", "How could you practise its character lesson this week?"],
+        "questions": questions,
+    }
 
 
 def mock_marking(questions: list[dict], answers: list[dict]) -> dict:
@@ -26,19 +104,20 @@ def mock_marking(questions: list[dict], answers: list[dict]) -> dict:
     for question in questions:
         qid = question["id"]
         total_marks = float(question.get("marks", 2))
-        answer = answer_map.get(qid, "").strip()
-        awarded = total_marks if len(answer) > 20 else (total_marks / 2 if answer else 0)
+        submitted_answer = answer_map.get(qid, "")
+        normalized_answer = submitted_answer.strip()
+        awarded = total_marks if len(normalized_answer) > 20 else (total_marks / 2 if normalized_answer else 0)
         score += awarded
         total += total_marks
         marked.append(
             {
                 "question_id": qid,
                 "question": question["question"],
-                "student_answer": answer,
+                "student_answer": submitted_answer,
                 "expected_answer": question["expected_answer"],
                 "marks_awarded": awarded,
                 "total_marks": total_marks,
-                "feedback": "Good attempt. Add clearer explanation and examples to improve." if answer else "No answer provided.",
+                "feedback": "Good attempt. Add clearer explanation and examples to improve." if normalized_answer else "No answer provided.",
             }
         )
 

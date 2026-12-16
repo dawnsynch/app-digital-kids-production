@@ -1,63 +1,36 @@
-import { useUI } from '../ui/UIContext'
+import type { BibleLearningLibraryItem } from '../../api/types'
+import { biblePrimaryAction, bibleStatusLabel } from '../../bible/bibleLearning'
 import { IMAGES } from '../../data/images'
-import { ArrowRightIcon } from '../icons/Icons'
-import { BookIcon } from '../icons/Icons'
+import { ArrowRightIcon, BookIcon } from '../icons/Icons'
 
-/** The “Continue Bible Learning” card — David and Goliath. */
-export default function ContinueBibleCard() {
-  const { notify } = useUI()
+export default function ContinueBibleCard({ item, onOpen, onQuiz, onExplore }: {
+  item?: BibleLearningLibraryItem
+  onOpen: (item: BibleLearningLibraryItem) => void
+  onQuiz: (item: BibleLearningLibraryItem) => void
+  onExplore: () => void
+}) {
+  const primary = item ? biblePrimaryAction(item) : undefined
 
-  return (
-    <section className="bible__continue">
-      <div className="bible__continue-body">
-        <div className="bible__continue-head">
-          <span className="bible__continue-badge" aria-hidden="true"><BookIcon size={19} /></span>
-          <div>
-            <h3 className="bible__continue-title">David and Goliath</h3>
-            <p className="bible__continue-desc">Courage and trusting God</p>
-          </div>
+  return <section className="bible__continue">
+    <div className="bible__continue-body">
+      <p className="bible__continue-label">{item ? 'Continue Bible Learning' : 'Start Bible Learning'}</p>
+      <div className="bible__continue-head">
+        <span className="bible__continue-badge" aria-hidden="true"><BookIcon size={19} /></span>
+        <div>
+          <h3 className="bible__continue-title">{item?.lesson_title || 'Choose your first Bible lesson'}</h3>
+          <p className="bible__continue-desc">{item ? `${item.category} · ${item.topic}` : 'Explore a curated topic and create a learner-safe lesson.'}</p>
         </div>
-
-        <div className="bible__continue-progress">
-          <span className="bible__continue-pct">
-            <span className="bible__continue-pct-value">60%</span> complete
-          </span>
-        </div>
-        <div className="bible__continue-bar">
-          <span style={{ width: '60%' }} />
-        </div>
-
-        <div className="bible__continue-meta">
-          <span>
-            <span className="bible__continue-meta-icon">🕒</span>
-            About 8 minutes
-          </span>
-          <span aria-hidden="true">•</span>
-          <span>
-            <span className="bible__continue-meta-icon">⭐</span>
-            +20 Learning Points
-          </span>
-          <span className="bible__continue-lesson">
-            Lesson 4 of 7
-          </span>
-        </div>
-
-        <button
-          type="button"
-          className="bible__continue-btn"
-          onClick={() => notify('Opening David and Goliath — lesson 4 of 7', 'success')}
-        >
-          Continue Lesson
-          <ArrowRightIcon size={17} />
+      </div>
+      {item ? <div className="bible__continue-facts"><span>{bibleStatusLabel(item.assessment_status)}</span><span>{item.scripture_references.join(' · ')}</span></div> : null}
+      <div className="bible__continue-actions">
+        <button type="button" className="bible__continue-btn" onClick={() => item ? onOpen(item) : onExplore()}>
+          {item ? 'Open Lesson' : 'Explore Topics'} <ArrowRightIcon size={17} />
         </button>
+        {item && primary ? <button type="button" className="bible__continue-secondary" onClick={() => onQuiz(item)}>
+          {primary === 'resume_practice' ? 'Continue Quiz' : primary === 'view_feedback' ? 'View Feedback' : 'View Submission'}
+        </button> : null}
       </div>
-
-      <div className="bible__continue-media" aria-hidden="true">
-        <div
-          className="bible__continue-art"
-          style={{ backgroundImage: `url(${IMAGES.bibleDavidGoliath})` }}
-        />
-      </div>
-    </section>
-  )
+    </div>
+    <div className="bible__continue-media" aria-hidden="true"><div className="bible__continue-art" style={{ backgroundImage: `url(${IMAGES.bibleDavidGoliath})` }} /></div>
+  </section>
 }

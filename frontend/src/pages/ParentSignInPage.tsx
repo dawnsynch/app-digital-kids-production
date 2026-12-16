@@ -38,7 +38,7 @@ export default function ParentSignInPage() {
         setErrors({ form: 'This sign-in is for parent and guardian accounts only.' })
         return
       }
-      navigate(state?.from || '/parent/select-learner', { replace: true })
+      navigate(state?.from || '/parent/dashboard', { replace: true })
     } catch (error) {
       setErrors({ form: authenticationErrorMessage(error, 'We could not sign you in. Please try again.') })
     } finally {
@@ -56,11 +56,12 @@ export default function ParentSignInPage() {
         {errors.form ? <AuthFeedback tone="error">{errors.form}</AuthFeedback> : null}
         <div className="parent-auth-form__between">
           <span />
-          <button type="button" onClick={() => setFeedback('Password recovery is not available in Phase 1A. Contact platform support for help.')}>Forgot Password?</button>
+          <Link to="/parent/forgot-password">Forgot Password?</Link>
         </div>
         <button className="parent-auth-button" type="submit" disabled={loading}>{loading ? 'Signing In…' : 'Sign In'} <ArrowRightIcon size={18} /></button>
       </form>
       <p className="parent-auth-card__footer">New to Digital Kids? <Link to="/parent/register">Create Parent Account</Link></p>
+      <p className="parent-auth-card__footer">Learning on your own? <Link to="/learner/sign-in">Learner Login</Link></p>
       <div className="parent-auth-secure"><ShieldCheckIcon size={28} /><div><strong>Secure parent-managed access</strong><span>You are in control of your child’s learning.</span></div></div>
     </AuthCard>
   )

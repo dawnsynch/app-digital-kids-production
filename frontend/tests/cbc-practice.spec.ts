@@ -48,9 +48,71 @@ async function authenticateThroughUi(page: Page, label = 'Practice Parent') {
   for (const [index, digit] of [...pin].entries()) await page.getByLabel(`PIN digit ${index + 1}`).fill(digit)
   await page.getByRole('button', { name: 'Start Learning' }).click()
   await expect(page).toHaveURL(/\/learner\/dashboard$/)
+  return account
 }
 
 test.describe('Phase 2A CBC practice', () => {
+  test('learner reopens a stored lesson, resumes its assessment and sees released feedback in My Learning', async ({ page, request }, testInfo) => {
+    const account = await authenticateThroughUi(page, 'AI Learning Parent')
+    const nav = testInfo.project.name === 'mobile-chrome' ? page.locator('.bottomnav') : page.locator('.sidebar')
+    await nav.getByRole('button', { name: 'Practice', exact: true }).click()
+    await expect(page.getByText('Practice Learner · Grade 5 verified learner practice')).toBeVisible()
+    await expect(page.getByText('Choose how this lesson should be prepared')).toHaveCount(0)
+    await expect(page.getByRole('radio', { name: /General AI Learning|CBC-Aligned Learning/ })).toHaveCount(0)
+    await page.getByLabel('Choose your subject').selectOption('Mathematics')
+    const topicInput = page.getByLabel('Educational topic')
+    await expect(topicInput).toHaveValue('Numbers')
+    await topicInput.fill('Equivalent fractions')
+    await expect(topicInput).toHaveValue('Equivalent fractions')
+    await page.getByLabel(/Learning goal/).fill('Explain equivalent fractions with simple examples')
+    await page.getByRole('radio', { name: '5 Questions', exact: true }).click()
+    await page.getByRole('button', { name: /Learn This Topic/ }).click()
+    await expect(page).toHaveURL(/\/learner\/learn\/\d+$/)
+    await expect(page.getByRole('heading', { name: 'Learning Equivalent fractions' })).toBeVisible()
+    await expect(page.getByText(/not presented as officially KICD-approved/i)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Worked examples' })).toBeVisible()
+    await expect(page.getByText(/expected_answer/i)).toHaveCount(0)
+    const assessmentId = Number(page.url().match(/\/learner\/learn\/(\d+)$/)?.[1])
+    expect(assessmentId).toBeGreaterThan(0)
+    await page.getByRole('button', { name: 'Back to My Learning' }).click()
+    await expect(page).toHaveURL(/\/learner\/my-learning$/)
+    await expect(page.getByRole('heading', { name: 'Learning Equivalent fractions' })).toBeVisible()
+    await page.getByLabel('Topic').fill('Equivalent')
+    await expect(page.getByRole('heading', { name: 'Learning Equivalent fractions' })).toBeVisible()
+    await page.getByRole('button', { name: 'Open Lesson' }).click()
+    await expect(page).toHaveURL(new RegExp(`/learner/learn/${assessmentId}$`))
+    await expect(page.getByRole('heading', { name: 'Learning Equivalent fractions' })).toBeVisible()
+    if (process.env.CAPTURE_PHASE4A4_SCREENSHOTS === 'true') {
+      await page.screenshot({ path: `/tmp/digital-kids-phase4a4-library-${testInfo.project.name}.png`, fullPage: true })
+    }
+    await page.getByRole('button', { name: 'Open Practice', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/learner/practice/${assessmentId}$`))
+    await expect(page.getByRole('heading', { name: 'Question 1 of 5' })).toBeVisible()
+    for (let question = 1; question <= 5; question += 1) {
+      await page.getByLabel('Your draft answer').fill(`Learner answer ${question}`)
+      if (question < 5) await page.getByRole('button', { name: /Next/ }).click()
+    }
+    await page.getByRole('button', { name: /Review Answers/ }).click()
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.getByRole('button', { name: /Submit Final Answers/ }).click()
+    await expect(page.getByRole('heading', { name: 'Answers Submitted' })).toBeVisible()
+
+    const login = await request.post(`${apiBase}/auth/login`, { data: { email: account.email, password: account.password } })
+    const parent = await login.json() as { access_token: string }
+    const parentHeaders = { Authorization: `Bearer ${parent.access_token}` }
+    expect((await request.post(`${apiBase}/revision/parent/assessments/${assessmentId}/mark`, { headers: parentHeaders, data: { request_id: `e2e_mark_${assessmentId}_123456` } })).status()).toBe(200)
+    expect((await request.post(`${apiBase}/revision/parent/assessments/${assessmentId}/review`, { headers: parentHeaders, data: { request_id: `e2e_review_${assessmentId}_123456` } })).status()).toBe(200)
+    expect((await request.post(`${apiBase}/revision/parent/assessments/${assessmentId}/release`, { headers: parentHeaders, data: { request_id: `e2e_release_${assessmentId}_123456` } })).status()).toBe(200)
+    await page.getByRole('button', { name: 'Back to My Learning' }).click()
+    await expect(page).toHaveURL(/\/learner\/my-learning\?topic=Equivalent$/)
+    await expect(page.locator('.learning-library-status')).toHaveText('Feedback Available')
+    await page.getByRole('button', { name: 'View Feedback' }).click()
+    await expect(page.getByRole('heading', { name: 'Released Feedback' })).toBeVisible()
+    await page.getByRole('main').getByRole('button', { name: 'My Learning', exact: true }).click()
+    await expect(page).toHaveURL(/\/learner\/my-learning\?topic=Equivalent$/)
+    await expect(page.locator('.learning-library-status')).toHaveText('Feedback Available')
+  })
+
   test('authenticated learner configures real mock-backed questions and retains drafts', async ({ page }, testInfo) => {
     await authenticateThroughUi(page)
     const nav = testInfo.project.name === 'mobile-chrome' ? page.locator('.bottomnav') : page.locator('.sidebar')
@@ -58,7 +120,7 @@ test.describe('Phase 2A CBC practice', () => {
     await expect(page).toHaveURL(/\/learner\/practice$/)
     await expect(page.getByText('Practice Learner · Grade 5 verified learner practice')).toBeVisible()
     await page.getByLabel('Choose your subject').selectOption('Mathematics')
-    await page.getByLabel('Choose your strand').selectOption('Fractions')
+    await page.getByLabel('Choose your strand').selectOption('Numbers')
     await page.getByRole('radio', { name: /5 Questions/i }).click()
     await page.getByRole('button', { name: /Start Practice/ }).click()
     await expect(page).toHaveURL(/\/learner\/practice\/\d+$/)

@@ -1,6 +1,8 @@
 import os
+
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
+
 from .config import get_settings
 
 settings = get_settings()
@@ -14,7 +16,21 @@ if settings.database_url.startswith("sqlite"):
         future=True,
     )
 else:
-    engine = create_engine(settings.database_url, future=True)
+    engine = create_engine(
+        settings.database_url,
+        pool_pre_ping=True,
+        pool_size=settings.database_pool_size,
+        max_overflow=settings.database_max_overflow,
+        pool_timeout=settings.database_pool_timeout_seconds,
+        connect_args={
+            "connect_timeout": settings.database_connect_timeout_seconds,
+            "options": (
+                f"-c statement_timeout={settings.database_statement_timeout_ms} "
+                f"-c lock_timeout={settings.database_lock_timeout_ms}"
+            ),
+        },
+        future=True,
+    )
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
 

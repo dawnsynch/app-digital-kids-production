@@ -10,6 +10,7 @@ type Props = {
   onSelect: (id: string, label: string) => void
   open: boolean
   onClose: () => void
+  learnerMode: boolean
 }
 
 const KITO_REPLIES = [
@@ -18,14 +19,18 @@ const KITO_REPLIES = [
   'I found 2 new science videos for your lesson plan.',
 ]
 
-export default function Sidebar({ active, onSelect, open, onClose }: Props) {
+export default function Sidebar({ active, onSelect, open, onClose, learnerMode }: Props) {
   const { notify } = useUI()
   const [chatOpen, setChatOpen] = useState(false)
   const [message, setMessage] = useState('')
   const [reply, setReply] = useState(KITO_REPLIES[0])
 
-  const main = NAV_ITEMS.filter((item) => item.group === 'main')
-  const utility = NAV_ITEMS.filter((item) => item.group === 'utility')
+  const main = NAV_ITEMS.filter((item) => item.group === 'main'
+    && (item.id !== 'assignments' || learnerMode)
+    && (item.id !== 'library' || learnerMode)
+    && (!learnerMode || item.id !== 'achievements'))
+  const utility = NAV_ITEMS.filter((item) => item.group === 'utility'
+    && (!learnerMode || !['help', 'settings'].includes(item.id)))
 
   const renderLink = (item: (typeof NAV_ITEMS)[number]) => {
     const IconComponent = item.icon

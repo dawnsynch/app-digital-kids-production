@@ -17,7 +17,8 @@ export default function ParentGetStartedPage() {
         </ul>
         <div className="parent-welcome__actions">
           <button type="button" className="parent-auth-button" onClick={() => navigate('/parent/register')}>Get Started <ArrowRightIcon size={18} /></button>
-          <p>Already have an account? <button type="button" onClick={() => navigate('/parent/sign-in')}>Sign In</button></p>
+          <button type="button" className="parent-auth-button parent-auth-button--secondary" onClick={() => navigate('/parent/sign-in')}>Parent Login <ArrowRightIcon size={18} /></button>
+          <button type="button" className="parent-auth-button parent-auth-button--learner" onClick={() => navigate('/learner/sign-in')}>Learner Login <ArrowRightIcon size={18} /></button>
         </div>
       </div>
       <div className="parent-welcome__visual">

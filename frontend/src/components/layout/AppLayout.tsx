@@ -21,13 +21,19 @@ export default function AppLayout() {
   const [navOpen, setNavOpen] = useState(false)
 
   const activePath = location.pathname.replace(/^\/learner/, '') || '/'
-  const active = activePath.startsWith('/learn')
+  const active = activePath.startsWith('/my-learning')
+    ? 'library'
+    : activePath.startsWith('/learn')
     ? 'learn'
     : activePath.startsWith('/practice')
       ? 'practice'
+      : activePath.startsWith('/assignments')
+        ? 'assignments'
       : activePath.startsWith('/coding-technology')
         ? 'coding'
-        : activePath.startsWith('/bible-learning')
+        : activePath.startsWith('/ai-learning')
+          ? 'ai'
+        : activePath.startsWith('/bible')
           ? 'bible'
           : activePath.startsWith('/subjects')
             ? 'subjects'
@@ -49,7 +55,9 @@ export default function AppLayout() {
   }, [navOpen])
 
   useEffect(() => {
-    window.scrollTo({ top: 0 })
+    const content = document.querySelector<HTMLElement>('.app__content')
+    if (content && window.matchMedia('(min-width: 1025px)').matches) content.scrollTo({ top: 0 })
+    else window.scrollTo({ top: 0 })
   }, [location.pathname])
 
   const select = (id: string, label: string) => {
@@ -58,11 +66,19 @@ export default function AppLayout() {
       return
     }
     if (id === 'learn') {
-      navigate('/learn')
+      navigate(user?.role === 'learner' ? '/learner/my-learning' : '/learn')
+      return
+    }
+    if (id === 'library' && user?.role === 'learner') {
+      navigate('/learner/my-learning')
       return
     }
     if (id === 'practice') {
       navigate(`${learnerPrefix}/practice`)
+      return
+    }
+    if (id === 'assignments' && user?.role === 'learner') {
+      navigate('/learner/assignments')
       return
     }
     if (id === 'subjects') {
@@ -70,23 +86,27 @@ export default function AppLayout() {
       return
     }
     if (id === 'coding') {
-      navigate('/coding-technology')
+      navigate(user?.role === 'learner' ? '/learner/coding-technology' : '/coding-technology')
+      return
+    }
+    if (id === 'ai' && user?.role === 'learner') {
+      navigate('/learner/ai-learning')
       return
     }
     if (id === 'bible') {
-      navigate('/bible-learning')
+      navigate(user?.role === 'learner' ? '/learner/bible-learning' : '/bible-learning')
       return
     }
     if (id === 'achievements') {
-      navigate('/achievements')
+      navigate(user?.role === 'learner' ? '/learner/progress' : '/achievements')
       return
     }
     if (id === 'progress') {
-      navigate('/progress')
+      navigate(user?.role === 'learner' ? '/learner/progress' : '/progress')
       return
     }
     if (id === 'profile') {
-      navigate('/profile')
+      navigate(user?.role === 'learner' ? '/learner/profile' : '/profile')
       return
     }
     if (id === 'help') {
@@ -102,6 +122,7 @@ export default function AppLayout() {
 
   return (
     <div className="app">
+      <a className="skip-link" href="#learner-main-content">Skip to main content</a>
       <MobileTopBar onMenu={() => setNavOpen(true)} />
 
       <div className="app__body">
@@ -115,16 +136,17 @@ export default function AppLayout() {
           onSelect={select}
           open={navOpen}
           onClose={() => setNavOpen(false)}
+          learnerMode={user?.role === 'learner'}
         />
 
-        <main className="app__content">
+        <main className="app__content" id="learner-main-content" tabIndex={-1}>
           <Header />
           <Outlet />
           <FeatureStrip />
         </main>
       </div>
 
-      <MobileBottomNav active={active} onSelect={select} />
+      <MobileBottomNav active={active === 'library' ? 'learn' : active} onSelect={select} />
     </div>
   )
 }

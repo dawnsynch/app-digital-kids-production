@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { ArrowRightIcon, CalendarIcon, GradeIcon, MathGridIcon, PieIcon, ShieldCheckIcon } from '../components/icons/Icons'
@@ -9,10 +9,12 @@ import QuestionCountPicker from '../components/practice/QuestionCountPicker'
 import SetupFieldRow from '../components/practice/SetupFieldRow'
 import StepIndicator from '../components/practice/StepIndicator'
 import { useUI } from '../components/ui/UIContext'
+import LoadingIndicator from '../components/ui/LoadingIndicator'
 import { SETUP_FIELDS, type SetupField } from '../data/practiceContent'
 import { usePractice } from '../practice/PracticeContext'
-import { apiClient } from '../api/client'
+import { ApiError, apiClient } from '../api/client'
 import type { LearnerAssessmentListItem } from '../api/types'
+import { resolvePracticeSubject } from '../subjects/subjectMapping'
 
 export default function PracticePage() {
   const { notify } = useUI()
@@ -26,6 +28,15 @@ export default function PracticePage() {
   const [difficulty, setDifficulty] = useState('medium')
   const [questions, setQuestions] = useState(10)
   const [recent, setRecent] = useState<LearnerAssessmentListItem[]>([])
+  const [selectionError, setSelectionError] = useState<string | null>(null)
+  const [topic, setTopic] = useState('Fractions')
+  const [learningObjective, setLearningObjective] = useState('')
+  const [learningLoading, setLearningLoading] = useState(false)
+  const [learningError, setLearningError] = useState('')
+  const topicEdited = useRef(false)
+  const requestedSubjectId = searchParams.get('subjectId')
+  const requestedSubject = searchParams.get('subject')
+  const requestedStrand = searchParams.get('strand')
 
   useEffect(() => {
     if (!learnerMode || options) return
@@ -41,14 +52,15 @@ export default function PracticePage() {
 
   useEffect(() => {
     if (!options) return
-    const requestedSubject = searchParams.get('subject')
-    const subject = options.subjects.some((item) => item.name === requestedSubject) ? requestedSubject! : options.subjects[0]?.name || ''
+    const resolution = resolvePracticeSubject(requestedSubjectId, requestedSubject, options.subjects.map((item) => item.name))
+    const subject = resolution.subject
+    setSelectionError(resolution.error)
     const subjectOptions = options.subjects.find((item) => item.name === subject)?.strands || []
-    const requestedStrand = searchParams.get('strand')
     const strand = subjectOptions.includes(requestedStrand || '') ? requestedStrand! : subjectOptions[0] || ''
     setValues({ grade: `Grade ${options.grade}`, term: `Term ${options.terms[0]}`, subject, strand })
+    if (!topicEdited.current) setTopic(requestedStrand || strand || 'Fractions')
     setQuestions(options.question_counts.includes(10) ? 10 : options.question_counts[0])
-  }, [options, searchParams])
+  }, [options, requestedStrand, requestedSubject, requestedSubjectId])
 
   const fields = useMemo<SetupField[]>(() => {
     if (!options) return SETUP_FIELDS
@@ -63,11 +75,16 @@ export default function PracticePage() {
 
   const updateValue = (fieldId: string, value: string) => {
     setValues((current) => {
-      if (fieldId !== 'subject' || !options) return { ...current, [fieldId]: value }
+      if (!options) return { ...current, [fieldId]: value }
+      if (fieldId === 'strand') return { ...current, strand: value }
+      if (fieldId !== 'subject') return { ...current, [fieldId]: value }
       const strand = options.subjects.find((item) => item.name === value)?.strands[0] || ''
       return { ...current, subject: value, strand }
     })
   }
+
+  const selectedSubjectOption = options?.subjects.find((item) => item.name === values.subject)
+  const aiLearningAvailable = selectedSubjectOption?.id !== 'christian-religious-education'
 
   const selectStep = (index: number) => {
     if (learnerMode) return
@@ -95,17 +112,60 @@ export default function PracticePage() {
     }
   }
 
+  const startLearning = async () => {
+    if (!learnerMode || !options || !selectedSubjectOption) {
+      notify('Sign in as a learner to generate a lesson.')
+      return
+    }
+    if (!aiLearningAvailable) {
+      setLearningError('This subject is not available in the AI learning milestone. Existing Practice remains available.')
+      return
+    }
+    const normalizedTopic = topic.trim()
+    if (normalizedTopic.length < 2) {
+      setLearningError('Enter an educational topic with at least 2 characters.')
+      return
+    }
+    setLearningLoading(true)
+    setLearningError('')
+    try {
+      const term = Number(values.term.replace('Term ', '')) as 1 | 2 | 3
+      const lesson = await apiClient.generateLearningLesson({
+        request_id: crypto.randomUUID().replace(/-/g, ''), generation_mode: 'general', term,
+        subject_id: selectedSubjectOption.id, topic: normalizedTopic,
+        difficulty: difficulty === 'easy' ? 'Easy' : difficulty === 'challenge' ? 'Hard' : 'Medium',
+        question_count: questions, learning_objective: learningObjective.trim() || null,
+        strand_id: null, sub_strand_id: null, objective_id: null,
+        language: selectedSubjectOption.id === 'kiswahili' ? 'Kiswahili' : 'English',
+      })
+      navigate(`/learner/learn/${lesson.assessment_id}`)
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 429) setLearningError('You have reached the learning generation limit. Please try again later.')
+      else if (caught instanceof ApiError && caught.status === 401) setLearningError('Your learner session has expired. Please sign in again.')
+      else if (caught instanceof ApiError && caught.status < 500) setLearningError(caught.message)
+      else setLearningError('Learning content could not be prepared safely. Please try again.')
+    } finally {
+      setLearningLoading(false)
+    }
+  }
+
   return <div className="practice">
     <PracticeHeader />
     {learnerMode && options && <div className="practice__learner-context" role="status"><strong>{options.learner_name}</strong> · Grade {options.grade} verified learner practice</div>}
     <StepIndicator active={step} onSelect={selectStep} />
-    {error && <div className="practice__error" role="alert">{error}</div>}
+    {(error || selectionError || learningError) && <div className="practice__error" role="alert">{error || selectionError || learningError}</div>}
+    {learningLoading || loading ? <LoadingIndicator label={learningLoading ? 'AI is creating your lesson. This may take a moment.' : options ? 'AI is preparing your practice questions. This may take a moment.' : 'Loading your practice choices…'} /> : null}
+    {learnerMode ? <section className="learning-setup" aria-labelledby="learning-topic-title">
+      <div><p className="learning-setup__eyebrow">Create a lesson</p><h2 id="learning-topic-title">What would you like to learn?</h2></div>
+      <div className="learning-setup__inputs"><label>Educational topic<input value={topic} maxLength={120} onChange={(event) => { topicEdited.current = true; setTopic(event.target.value); setLearningError('') }} placeholder="For example: Equivalent fractions" /></label><label>Learning goal <span>(optional)</span><input value={learningObjective} maxLength={240} onChange={(event) => setLearningObjective(event.target.value)} placeholder="What would you like to understand?" /></label></div>
+    </section> : null}
     <div className="practice__grid" aria-busy={loading}>
       <section className="practice__setup">{fields.map((field) => <SetupFieldRow key={field.id} field={field} value={values[field.id] || field.defaultValue} onChange={(value) => updateValue(field.id, value)} />)}</section>
       <div className="practice__column"><DifficultyPicker value={difficulty} onChange={setDifficulty} /><QuestionCountPicker value={questions} onChange={setQuestions} options={options?.question_counts} /></div>
     </div>
     <div className="practice__actions"><KitoTipCard strand={values.strand} /><div className="practice__cta">
-      <button type="button" className="practice__start" onClick={() => void startPractice()} disabled={loading || (learnerMode && !options)}>{loading ? 'Preparing Questions…' : 'Start Practice'}{!loading && <ArrowRightIcon size={19} />}</button>
+      {learnerMode ? <button type="button" className="practice__start" onClick={() => void startLearning()} disabled={learningLoading || loading || Boolean(selectionError) || !options || !aiLearningAvailable}>{learningLoading ? <><LoadingIndicator compact label="" /> Creating Your Lesson…</> : <>Learn This Topic <ArrowRightIcon size={19} /></>}</button> : null}
+      <button type="button" className="practice__start practice__start--secondary" onClick={() => void startPractice()} disabled={loading || learningLoading || Boolean(selectionError) || (learnerMode && !options)}>{loading ? <><LoadingIndicator compact label="" /> Preparing Questions…</> : <>Start Practice Now <ArrowRightIcon size={19} /></>}</button>
       <p className="practice__note"><ShieldCheckIcon size={17} />Questions are private to your learner session.</p>
     </div></div>
     {learnerMode && recent.length > 0 ? <section className="practice-recent" aria-labelledby="recent-practice-title"><h2 id="recent-practice-title">Recent Practice</h2><div>{recent.map((item) => <button type="button" key={item.assessment_id} onClick={() => navigate(`/learner/practice/${item.assessment_id}`)}><span><strong>{item.subject}</strong> · {item.strand}</span><em className={`assessment-status assessment-status--${item.status}`}>{item.status.replace('_', ' ')}</em></button>)}</div></section> : null}

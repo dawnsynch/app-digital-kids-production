@@ -41,7 +41,9 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
   { id: 'home', label: 'Home', icon: HomeIcon, group: 'main' },
   { id: 'learn', label: 'Learn', icon: BookIcon, group: 'main' },
+  { id: 'library', label: 'My Learning', icon: BookSolidIcon, group: 'main' },
   { id: 'practice', label: 'Practice', icon: PracticeIcon, group: 'main' },
+  { id: 'assignments', label: 'Assignments', icon: OpenBookIcon, group: 'main' },
   { id: 'subjects', label: 'My Subjects', icon: SubjectIcon, group: 'main' },
   { id: 'coding', label: 'Coding & Technology', icon: CodeIcon, group: 'main' },
   { id: 'ai', label: 'AI Learning', icon: SparkleIcon, group: 'main' },

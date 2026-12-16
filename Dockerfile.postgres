@@ -1,0 +1,38 @@
+FROM postgres:18.7-alpine AS hardened
+
+ARG APP_VERSION=development
+ARG VCS_REF=unknown
+
+LABEL org.opencontainers.image.title="Digital Kids PostgreSQL" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.revision="${VCS_REF}"
+
+RUN apk upgrade --no-cache \
+    && apk add --no-cache su-exec \
+    && rm /usr/local/bin/gosu \
+    && mv /sbin/su-exec /usr/local/bin/gosu
+
+# Flatten the final filesystem so scanners and registries cannot retain the
+# removed vulnerable gosu binary from an unreachable base-image layer.
+FROM scratch
+
+ARG APP_VERSION=development
+ARG VCS_REF=unknown
+
+LABEL org.opencontainers.image.title="Digital Kids PostgreSQL" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.revision="${VCS_REF}"
+
+COPY --from=hardened / /
+
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    LANG=en_US.utf8 \
+    PG_MAJOR=18 \
+    PG_VERSION=18.7 \
+    PGDATA=/var/lib/postgresql/18/docker
+
+VOLUME ["/var/lib/postgresql"]
+EXPOSE 5432
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["postgres"]
+STOPSIGNAL SIGINT

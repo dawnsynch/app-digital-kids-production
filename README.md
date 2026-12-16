@@ -4,7 +4,7 @@ Consolidated Phase 1 repository containing the existing FastAPI MVP and the exis
 
 ## Status
 
-**Phase 2B recommendation: CONDITIONAL GO for Phase 2C discovery/contract design; NO GO for analytics implementation or production.** Learners can submit one immutable final-answer snapshot; the owning parent independently marks, reviews, and releases it; the learner sees feedback only after release. See the [Phase 2B report](docs/mvp1-integration/phase2b-answer-submission-marking.md).
+**Phase 3C-1 secure learner assignment APIs are implemented on the accepted Phase 3B foundation.** Authenticated learners can list their own published assignments, read learner-safe details, and atomically start or resume the single assessment generated during parent publication. Phase 3C-2 learner assignment screens remain a separate milestone. See the [Phase 3C-1 implementation summary](docs/mvp1-integration/phase3c/01-phase3c1-implementation-summary.md).
 
 ## Repository layout
 
@@ -60,13 +60,19 @@ The default configuration uses mock AI. Set a real `OPENAI_API_KEY` and explicit
 
 After a parent configures a learner PIN and completes the handoff, `/learner/practice` generates learner-scoped work. Drafts stay in memory until the learner confirms final submission, after which they are server-locked. The learner signs out before the parent independently opens `/parent/assessments`, marks, reviews, and releases the result. A reauthenticated learner can then reopen the assessment from Recent Practice to view released feedback.
 
-Apply migrations to a backup-tested environment before using Phase 2B:
+Authenticated parents land on `/parent/dashboard`. The dashboard loads a single bounded composition endpoint, keeps sibling metrics separate, and links to learner management, assignment management, assessment review, and detailed progress. It does not invent streaks, achievements, learning duration, or assignment counts.
+
+Phase 3B-2 adds `/parent/assignments`, `/parent/assignments/new`, `/parent/assignments/:assignmentId`, and `/parent/assignments/:assignmentId/edit`. These screens use only real assignment APIs, server-authoritative CBC options, versions, and allowed actions. Assignment publication generates a CBC Practice assessment; existing learner-safe assessment retrieval/submission and parent release synchronize the linked assignment lifecycle without copying questions, scores, or feedback into assignment records.
+
+Phase 3C-1 adds learner-only `GET /learner/assignments`, `GET /learner/assignments/{assignment_id}`, and `POST /learner/assignments/{assignment_id}/start`. Identity comes only from the active learner JWT/session. Start and continue reuse the existing linked assessment and `/learner/practice/{assessment_id}` path; they never regenerate questions or introduce server-side unsent-answer drafts. Phase 3C-2 must add the React list/detail/dashboard integration against these APIs.
+
+Apply migrations to a backup-tested environment before using Phase 3B-1:
 
 ```bash
 alembic upgrade head
 ```
 
-This reaches revision `20261110_03`. Do not run it against the only copy of a SQLite database; follow the backup/restore procedure linked below.
+This reaches revision `20261113_05`, which creates the dedicated assignment and assignment-audit tables. Do not run it against the only copy of a SQLite database; follow the backup/restore procedure linked below.
 
 ### Legacy Streamlit reference
 
@@ -84,7 +90,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-This starts React on port 5173 and FastAPI on port 8000. The existing `./data` directory is bind-mounted at `/app/data`; Compose does not copy, migrate, reset, or delete the SQLite database. Do not run `docker compose down -v` when preserving development volumes.
+This starts React on port 5173 and FastAPI on port 8000. The existing `./data` directory is bind-mounted at `/app/data`. The API container runs `alembic upgrade head` before Uvicorn, so create and verify a backup first. Compose does not copy, reset, or delete the SQLite database. Do not run `docker compose down -v` when preserving development volumes.
 
 Start the optional Streamlit reference too:
 
@@ -138,6 +144,12 @@ python3 scripts/sqlite_backup.py \
 - [Phase 1C secure learner authentication](docs/mvp1-integration/phase1c-secure-learner-authentication.md)
 - [Phase 2A CBC practice integration](docs/mvp1-integration/phase2a-cbc-practice.md)
 - [Phase 2B answer submission, parent marking, and feedback](docs/mvp1-integration/phase2b-answer-submission-marking.md)
+- [Phase 3A parent dashboard](docs/mvp1-integration/phase3a-parent-dashboard.md)
+- [Phase 3B discovery and backend implementation](docs/mvp1-integration/phase3b/)
+- [Phase 4A-2 CBC curriculum verification and acceptance](docs/mvp1-integration/phase4a/18-phase4a2-curriculum-verification-and-acceptance.md)
+- [Phase 4A-3 general AI learning and Practice](docs/mvp1-integration/phase4a/23-general-ai-learning-and-practice-implementation.md)
 
-Phase 2C implementation must not begin until the Phase 2B conditional-GO dependencies in the integration report are accepted.
+- [Phase 2C discovery and implementation documents](docs/mvp1-integration/phase2c/)
+
+Phase 2C preserves the Phase 2B assessment lifecycle. `/learner/dashboard` and `/learner/progress` use token-derived learner analytics; `/parent/progress` requires an explicitly selected owned learner and never combines siblings. The old family summary is retired with HTTP 410, while the deprecated per-student route remains released-score-safe for compatibility.
 

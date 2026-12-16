@@ -18,7 +18,7 @@ const parent: User = {
 const learner: User = { ...parent, id: 11, full_name: 'Secure Learner', email: null, role: 'learner', parent_id: 10, student_id: 31 }
 
 function Harness() {
-  const { status, user, login, register, redeemLearner, logoutLearner, logout } = useAuth()
+  const { status, user, login, register, redeemLearner, loginLearner, logoutLearner, logout } = useAuth()
   return (
     <div>
       <span data-testid="status">{status}</span>
@@ -26,6 +26,7 @@ function Harness() {
       <button onClick={() => void login({ email: 'parent@example.com', password: 'password123' }).catch(() => undefined)}>login</button>
       <button onClick={() => void register({ full_name: 'Test Parent', email: 'parent@example.com', password: 'password123' }).catch(() => undefined)}>register</button>
       <button onClick={() => void redeemLearner('challenge', '246810').catch(() => undefined)}>redeem learner</button>
+      <button onClick={() => void loginLearner('lk_abcdefghijklmnopqrstuv', '246810').catch(() => undefined)}>login learner</button>
       <button onClick={() => void logoutLearner()}>logout learner</button>
       <button onClick={logout}>logout</button>
     </div>
@@ -85,5 +86,15 @@ describe('AuthProvider', () => {
     fireEvent.click(screen.getByRole('button', { name: 'logout learner' }))
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('anonymous'))
     expect(apiClient.learnerLogout).toHaveBeenCalledOnce()
+  })
+
+  it('establishes an independent learner session through the shared verification path', async () => {
+    vi.spyOn(apiClient, 'learnerLogin').mockResolvedValue({ access_token: 'direct-learner-token', token_type: 'bearer', user: learner })
+    vi.spyOn(apiClient, 'currentUser').mockResolvedValue(learner)
+    render(<AuthProvider><Harness /></AuthProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'login learner' }))
+    await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('Secure Learner'))
+    expect(apiClient.learnerLogin).toHaveBeenCalledWith('lk_abcdefghijklmnopqrstuv', '246810')
+    expect(apiClient.currentUser).toHaveBeenCalledOnce()
   })
 })

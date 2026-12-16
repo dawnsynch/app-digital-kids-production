@@ -26,7 +26,7 @@ export function ParentRoute() {
 
 export function PublicParentRoute() {
   const { status, user } = useAuth()
-  if (status === 'authenticated' && user?.role === 'parent') return <Navigate to="/parent/select-learner" replace />
+  if (status === 'authenticated' && user?.role === 'parent') return <Navigate to="/parent/dashboard" replace />
   return <Outlet />
 }
 
@@ -34,10 +34,19 @@ export function LearnerRoute() {
   const { status, user } = useAuth()
   const location = useLocation()
   if (status !== 'authenticated') {
-    return <Navigate to="/parent/sign-in" replace state={{ sessionRequired: true, from: location.pathname }} />
+    return <Navigate to="/learner/sign-in" replace state={{ sessionRequired: true, from: location.pathname }} />
   }
   if (user?.role !== 'learner') {
-    return <Navigate to="/parent/select-learner" replace />
+    return <Navigate to="/parent/dashboard" replace />
   }
+  return <Outlet />
+}
+
+export function AdminRoute() {
+  const { status, user } = useAuth()
+  const location = useLocation()
+  if (status === 'checking') return <div className="admin-route-state">Verifying administrative session…</div>
+  if (status !== 'authenticated') return <Navigate to="/admin/sign-in" replace state={{ from: location.pathname }} />
+  if (user?.role !== 'admin') return <Navigate to={user?.role === 'parent' ? '/parent/dashboard' : '/learner/dashboard'} replace />
   return <Outlet />
 }

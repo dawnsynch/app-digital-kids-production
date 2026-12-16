@@ -4,10 +4,12 @@ import { IMAGES } from '../../data/images'
 import { BellIcon } from '../icons/Icons'
 import { useUI } from '../ui/UIContext'
 import { useAuth } from '../../auth/AuthContext'
+import { useNavigate } from 'react-router-dom'
 
 export default function TopBar() {
   const { notify } = useUI()
   const { user } = useAuth()
+  const navigate = useNavigate()
   const learnerName = user?.role === 'learner' ? user.full_name : 'Amina'
   const [open, setOpen] = useState(false)
   const bellRef = useRef<HTMLDivElement>(null)
@@ -36,25 +38,20 @@ export default function TopBar() {
           <span>{user?.role === 'learner' ? 'Verified learner' : 'Grade 6'}</span>
         </div>
 
-        <span className="stat-divider" aria-hidden="true" />
+        {user?.role !== 'learner' ? <>
+          <span className="stat-divider" aria-hidden="true" />
+          <div className="stat-chip stat-chip--plain">
+            <span className="stat-chip__emoji">🔥</span>
+            <span className="stat-chip__value">7<span className="stat-chip__label">Day Streak</span></span>
+          </div>
+          <span className="stat-divider" aria-hidden="true" />
+          <div className="stat-chip stat-chip--plain">
+            <span className="stat-chip__emoji">⭐</span>
+            <span className="stat-chip__value">820<span className="stat-chip__label">Stars</span></span>
+          </div>
+        </> : null}
 
-        <div className="stat-chip stat-chip--plain">
-          <span className="stat-chip__emoji">🔥</span>
-          <span className="stat-chip__value">
-            7<span className="stat-chip__label">Day Streak</span>
-          </span>
-        </div>
-
-        <span className="stat-divider" aria-hidden="true" />
-
-        <div className="stat-chip stat-chip--plain">
-          <span className="stat-chip__emoji">⭐</span>
-          <span className="stat-chip__value">
-            820<span className="stat-chip__label">Stars</span>
-          </span>
-        </div>
-
-        <div className="topbar__bell" ref={bellRef}>
+        {user?.role !== 'learner' ? <div className="topbar__bell" ref={bellRef}>
           <button
             type="button"
             className="icon-button"
@@ -89,13 +86,13 @@ export default function TopBar() {
               </button>
             </div>
           )}
-        </div>
+        </div> : null}
 
         <button
           type="button"
           className="avatar"
           aria-label={`Open ${learnerName}'s profile`}
-          onClick={() => notify(user?.role === 'learner' ? `Verified learner: ${learnerName}` : 'Profile: Amina — Grade 6 learner')}
+          onClick={() => user?.role === 'learner' ? navigate('/learner/profile') : notify('Profile: Amina — Grade 6 learner')}
         >
           <img src={IMAGES.avatar} alt={learnerName} />
         </button>

@@ -1,0 +1,95 @@
+name: Build, scan and publish immutable images
+
+on:
+  workflow_run:
+    workflows: ["CI quality gates"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-${{ github.event.workflow_run.head_sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - component: api
+            context: .
+            dockerfile: Dockerfile.api
+          - component: web
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
+          - component: proxy
+            context: .
+            dockerfile: Dockerfile.proxy
+          - component: postgres
+            context: .
+            dockerfile: Dockerfile.postgres
+    env:
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+      - name: Normalize GHCR image name
+        id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+          COMPONENT: ${{ matrix.component }}
+        run: echo "name=ghcr.io/$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')-${COMPONENT}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build local scan candidate
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          load: true
+          push: false
+          tags: digital-kids-scan:${{ matrix.component }}
+          build-args: |
+            APP_VERSION=${{ env.RELEASE_SHA }}
+            VCS_REF=${{ env.RELEASE_SHA }}
+      - name: Scan candidate for high/critical vulnerabilities
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          image-ref: digital-kids-scan:${{ matrix.component }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Publish SHA-only image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.image.outputs.name }}:sha-${{ env.RELEASE_SHA }}
+          build-args: |
+            APP_VERSION=${{ env.RELEASE_SHA }}
+            VCS_REF=${{ env.RELEASE_SHA }}
+          provenance: true
+          sbom: true
+      - name: Record immutable digest
+        run: |
+          mkdir -p release-metadata
+          printf '%s@%s\n' "${{ steps.image.outputs.name }}" "${{ steps.build.outputs.digest }}" > "release-metadata/${{ matrix.component }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-digest-${{ matrix.component }}-${{ env.RELEASE_SHA }}
+          path: release-metadata/${{ matrix.component }}.txt
+          retention-days: 90

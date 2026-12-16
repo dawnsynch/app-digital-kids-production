@@ -13,11 +13,18 @@ from sqlalchemy import select
 
 from .config import get_settings
 from .database import get_db
-from .models import LearnerSession, User
+from .models import LearnerSession, ParentSession, User
+from .services.security_controls import ACADEMIC_PURPOSES, AI_PURPOSE, as_utc, require_student_consent
 
 PARENT_ROLE = "parent"
 LEARNER_ROLE = "learner"
 ADMIN_ROLE = "admin"
+SYSTEM_ADMIN_ROLE = ADMIN_ROLE
+
+SYSTEM_ADMIN_PERMISSIONS = frozenset({
+    "accounts:read", "accounts:manage", "operations:read",
+    "settings:manage", "audit:read", "ai_usage:read",
+})
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -62,18 +69,33 @@ def hash_challenge(challenge: str) -> str:
     return hashlib.sha256(challenge.encode("utf-8")).hexdigest()
 
 
-def create_access_token(user: User) -> str:
+def create_parent_access_token(db: Session, user: User, device_label: str | None = None) -> tuple[str, ParentSession]:
+    if user.role not in {PARENT_ROLE, ADMIN_ROLE}:
+        raise ValueError("A parent or admin identity is required")
     settings = get_settings()
     secret = require_jwt_configured()
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
+    session_id = secrets.token_hex(32)
+    parent_session = ParentSession(
+        session_id=session_id,
+        parent_id=user.id,
+        credential_version=user.credential_version,
+        expires_at=expires_at,
+        device_label=(device_label or "Browser session")[:120],
+    )
+    db.add(parent_session)
     payload = {
         "sub": str(user.id),
         "role": user.role,
         "aud": "digital-kids-api",
+        "iss": settings.jwt_issuer,
         "token_type": "account_access",
+        "jti": session_id,
+        "sid": session_id,
+        "credential_version": user.credential_version,
         "exp": int(expires_at.timestamp()),
     }
-    return _encode_jwt(payload, secret, settings.jwt_algorithm)
+    return _encode_jwt(payload, secret, settings.jwt_algorithm), parent_session
 
 
 def create_learner_access_token(db: Session, user: User) -> tuple[str, LearnerSession]:
@@ -96,6 +118,7 @@ def create_learner_access_token(db: Session, user: User) -> tuple[str, LearnerSe
         "role": LEARNER_ROLE,
         "student_id": user.student_id,
         "aud": "digital-kids-learner",
+        "iss": settings.jwt_issuer,
         "token_type": "learner_access",
         "jti": token_id,
         "credential_version": user.learner_session_version,
@@ -117,6 +140,8 @@ def decode_access_token(token: str) -> dict[str, Any]:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
     token_type = payload.get("token_type")
     audience = payload.get("aud")
+    if payload.get("iss") != settings.jwt_issuer:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
     if (token_type, audience) not in {
         ("account_access", "digital-kids-api"),
         ("learner_access", "digital-kids-learner"),
@@ -173,8 +198,23 @@ def get_current_user(
             or learner_session.credential_version != user.learner_session_version
         ):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
-    elif user.role == LEARNER_ROLE:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
+    else:
+        session_id = payload.get("sid")
+        credential_version = payload.get("credential_version")
+        parent_session = db.scalar(select(ParentSession).where(ParentSession.session_id == session_id))
+        now = datetime.now(timezone.utc)
+        if (
+            user.role not in {PARENT_ROLE, ADMIN_ROLE}
+            or payload.get("role") != user.role
+            or not parent_session
+            or parent_session.parent_id != user.id
+            or parent_session.revoked_at is not None
+            or as_utc(parent_session.expires_at) <= now
+            or credential_version != user.credential_version
+            or parent_session.credential_version != user.credential_version
+        ):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
+        parent_session.last_used_at = now
     return user
 
 
@@ -184,10 +224,15 @@ def require_parent(current_user: User = Depends(get_current_user)) -> User:
     return current_user
 
 
-def require_admin(current_user: User = Depends(get_current_user)) -> User:
-    if current_user.role != ADMIN_ROLE:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+def require_system_admin(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role != SYSTEM_ADMIN_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="System administrator access required")
+    if not get_settings().admin_access_enabled:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrative access is disabled")
     return current_user
+
+
+require_admin = require_system_admin
 
 
 def require_parent_or_admin(current_user: User = Depends(get_current_user)) -> User:
@@ -200,9 +245,22 @@ def require_authenticated_user(current_user: User = Depends(get_current_user)) -
     return current_user
 
 
-def require_learner(current_user: User = Depends(get_current_user)) -> User:
+def require_learner_identity(current_user: User = Depends(get_current_user)) -> User:
     if current_user.role != LEARNER_ROLE:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Learner access required")
+    return current_user
+
+
+def require_learner(
+    current_user: User = Depends(require_learner_identity),
+    db: Session = Depends(get_db),
+) -> User:
+    if not current_user.student_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
+    purposes = set(ACADEMIC_PURPOSES)
+    if get_settings().live_ai_processing_enabled:
+        purposes.add(AI_PURPOSE)
+    require_student_consent(db, current_user.student_id, purposes)
     return current_user
 
 

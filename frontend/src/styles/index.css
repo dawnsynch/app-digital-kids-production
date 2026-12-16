@@ -3,6 +3,8 @@
 @import './dashboard.css';
 @import './learn.css';
 @import './practice.css';
+@import './learning.css';
+@import './learning-library.css';
 @import './subjects.css';
 @import './mathematics.css';
 @import './coding-technology.css';
@@ -10,4 +12,13 @@
 @import './learner-pages.css';
 @import './parent-auth.css';
 @import './assessment-workflow.css';
+@import './progress-analytics.css';
+@import './parent-dashboard.css';
+@import './parent-ai.css';
+@import './parent-assignments.css';
+@import './security-privacy.css';
+@import './learner-assignments.css';
 @import './responsive.css';
+@import './admin.css';
+@import './ui-polish.css';
+@import './learner-experience.css';

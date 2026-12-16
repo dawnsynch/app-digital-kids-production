@@ -2,6 +2,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
 from backend.app.database import SessionLocal
 from backend.app.models import AssessmentAttempt, AssessmentAuditEvent
@@ -59,6 +60,19 @@ def _answers(assessment: dict, suffix: str = "complete answer") -> list[dict]:
     return [{"question_id": question["id"], "answer": f"{suffix} {question['id']}"} for question in assessment["questions"]]
 
 
+def _submitted_assessment(client: TestClient, label: str) -> tuple[dict, dict, int]:
+    parent, _, learner = _family(client, label)
+    assessment = _assessment(client, learner)
+    assessment_id = assessment["assessment_id"]
+    response = client.post(
+        f"/revision/learner/{assessment_id}/submit",
+        json={"request_id": f"submission_{uuid4().hex}", "answers": _answers(assessment)},
+        headers=_headers(learner["access_token"]),
+    )
+    assert response.status_code == 200
+    return parent, learner, assessment_id
+
+
 def test_full_submission_mark_review_release_and_audit_lifecycle(client: TestClient):
     parent, _, learner = _family(client, "Lifecycle")
     assessment = _assessment(client, learner)
@@ -66,6 +80,8 @@ def test_full_submission_mark_review_release_and_audit_lifecycle(client: TestCli
     learner_headers = _headers(learner["access_token"])
     parent_headers = _headers(parent["access_token"])
     answers = _answers(assessment)
+    answers[-1]["answer"] += "  "  # New submissions normalize surrounding whitespace before locking.
+    normalized_answers = [{**item, "answer": item["answer"].strip()} for item in answers]
 
     submitted = client.post(
         f"/revision/learner/{assessment_id}/submit",
@@ -83,7 +99,7 @@ def test_full_submission_mark_review_release_and_audit_lifecycle(client: TestCli
     assert [item["assessment_id"] for item in listed.json()] == [assessment_id]
     detail = client.get(f"/revision/parent/assessments/{assessment_id}", headers=parent_headers)
     assert detail.status_code == 200
-    assert detail.json()["answers"] == answers
+    assert detail.json()["answers"] == normalized_answers
     assert detail.json()["result"] is None
 
     marked = client.post(
@@ -148,31 +164,48 @@ def test_full_submission_mark_review_release_and_audit_lifecycle(client: TestCli
         assert all("token" not in (event.metadata_json or "").lower() for event in events)
 
 
-def test_partial_submission_idempotency_validation_and_locking(client: TestClient):
+def test_required_answer_validation_idempotency_and_locking(client: TestClient):
     _, _, learner = _family(client, "Submission")
     assessment = _assessment(client, learner)
     assessment_id = assessment["assessment_id"]
     headers = _headers(learner["access_token"])
     request_id = f"submission_{uuid4().hex}"
     partial = [{"question_id": assessment["questions"][0]["id"], "answer": "one answer"}]
-    first = client.post(
+    partial_response = client.post(
         f"/revision/learner/{assessment_id}/submit",
         json={"request_id": request_id, "answers": partial},
         headers=headers,
     )
+    assert partial_response.status_code == 422
+    assert partial_response.json()["detail"]["unanswered_count"] == 4
+    assert len(partial_response.json()["detail"]["unanswered_question_ids"]) == 4
+    whitespace = [{"question_id": item["id"], "answer": "   " if index == 1 else "answer"} for index, item in enumerate(assessment["questions"])]
+    whitespace_response = client.post(
+        f"/revision/learner/{assessment_id}/submit",
+        json={"request_id": f"submission_{uuid4().hex}", "answers": whitespace},
+        headers=headers,
+    )
+    assert whitespace_response.status_code == 422
+    assert whitespace_response.json()["detail"]["unanswered_count"] == 1
+    complete = [{"question_id": item["id"], "answer": f" answer {index + 1} "} for index, item in enumerate(assessment["questions"])]
+    first = client.post(
+        f"/revision/learner/{assessment_id}/submit",
+        json={"request_id": request_id, "answers": complete},
+        headers=headers,
+    )
     assert first.status_code == 200
-    assert first.json()["answered_count"] == 1
-    assert first.json()["unanswered_count"] == 4
+    assert first.json()["answered_count"] == 5
+    assert first.json()["unanswered_count"] == 0
     repeated = client.post(
         f"/revision/learner/{assessment_id}/submit",
-        json={"request_id": request_id, "answers": partial},
+        json={"request_id": request_id, "answers": complete},
         headers=headers,
     )
     assert repeated.status_code == 200
     assert repeated.json() == first.json()
     same_content_new_key = client.post(
         f"/revision/learner/{assessment_id}/submit",
-        json={"request_id": f"submission_{uuid4().hex}", "answers": partial},
+        json={"request_id": f"submission_{uuid4().hex}", "answers": complete},
         headers=headers,
     )
     assert same_content_new_key.status_code == 200
@@ -185,7 +218,7 @@ def test_partial_submission_idempotency_validation_and_locking(client: TestClien
     assert "locked" in conflicting.json()["detail"]
     assert client.post(
         f"/revision/learner/{assessment_id}/submit",
-        json={"request_id": f"duplicate_answers_{uuid4().hex}", "answers": [partial[0], partial[0]]},
+        json={"request_id": f"duplicate_answers_{uuid4().hex}", "answers": [complete[0], complete[0]]},
         headers=headers,
     ).status_code == 422
 
@@ -198,7 +231,7 @@ def test_partial_submission_idempotency_validation_and_locking(client: TestClien
     assert unknown.status_code == 422
     replay = client.post(
         f"/revision/learner/{another['assessment_id']}/submit",
-        json={"request_id": request_id, "answers": []},
+        json={"request_id": request_id, "answers": _answers(another)},
         headers=headers,
     )
     assert replay.status_code == 409
@@ -255,7 +288,7 @@ def test_marking_failure_invalid_output_and_retry(client: TestClient, monkeypatc
         json={"request_id": failed_key},
         headers=parent_headers,
     )
-    assert failed.status_code == 503
+    assert failed.status_code == 502
     with SessionLocal() as db:
         attempt = db.get(AssessmentAttempt, assessment_id)
         assert attempt is not None
@@ -280,3 +313,119 @@ def test_marking_failure_invalid_output_and_retry(client: TestClient, monkeypatc
         events = db.scalars(select(AssessmentAuditEvent).where(AssessmentAuditEvent.assessment_id == assessment_id)).all()
         assert [event.event_type for event in events].count("marking_failed") == 1
         assert [event.event_type for event in events].count("marking_completed") == 1
+
+
+def test_marking_failure_categories_are_safe_and_recoverable(client: TestClient, monkeypatch):
+    cases = [
+        (TimeoutError("provider took too long"), 503, "timed out", "provider_timeout"),
+        (type("ProviderRateLimit", (Exception,), {"status_code": 429})("busy"), 429, "busy", "provider_rate_limit"),
+        (ValueError("malformed provider output with private details"), 502, "invalid result", "invalid_provider_output"),
+    ]
+    for index, (provider_error, expected_status, expected_copy, expected_category) in enumerate(cases):
+        parent, _, assessment_id = _submitted_assessment(client, f"Failure Category {index}")
+
+        def fail_marking(*_args, error=provider_error):
+            raise error
+
+        monkeypatch.setattr("backend.app.routes.assessment_workflow.mark_revision_answers", fail_marking)
+        failed = client.post(
+            f"/revision/parent/assessments/{assessment_id}/mark",
+            json={"request_id": f"marking_{uuid4().hex}"},
+            headers=_headers(parent["access_token"]),
+        )
+        assert failed.status_code == expected_status
+        assert expected_copy in failed.json()["detail"]
+        assert "private details" not in failed.text
+        with SessionLocal() as db:
+            attempt = db.get(AssessmentAttempt, assessment_id)
+            assert attempt is not None
+            assert attempt.status == "marking_failed"
+            event = db.scalars(
+                select(AssessmentAuditEvent)
+                .where(
+                    AssessmentAuditEvent.assessment_id == assessment_id,
+                    AssessmentAuditEvent.event_type == "marking_failed",
+                )
+            ).one()
+            assert expected_category in (event.metadata_json or "")
+
+
+def test_marking_persistence_failure_recovers_without_result(client: TestClient, monkeypatch):
+    parent, _, assessment_id = _submitted_assessment(client, "Persistence Recovery")
+    session_class = SessionLocal.class_
+    original_commit = session_class.commit
+
+    def fail_result_commit(session):
+        if any(isinstance(item, AssessmentAttempt) and item.status == "needs_review" and item.result_json for item in session.identity_map.values()):
+            raise OperationalError("UPDATE assessment_attempts", {}, RuntimeError("database is locked"))
+        return original_commit(session)
+
+    monkeypatch.setattr(session_class, "commit", fail_result_commit)
+    response = client.post(
+        f"/revision/parent/assessments/{assessment_id}/mark",
+        json={"request_id": f"marking_{uuid4().hex}"},
+        headers=_headers(parent["access_token"]),
+    )
+    assert response.status_code == 503
+    assert "could not be saved safely" in response.json()["detail"]
+    with SessionLocal() as db:
+        attempt = db.get(AssessmentAttempt, assessment_id)
+        assert attempt is not None
+        assert attempt.status == "marking_failed"
+        assert attempt.result_json is None
+        assert attempt.marking_version == 0
+
+
+def test_marking_in_progress_and_completed_states_do_not_call_provider(client: TestClient, monkeypatch):
+    parent, _, assessment_id = _submitted_assessment(client, "State Protection")
+    with SessionLocal() as db:
+        attempt = db.get(AssessmentAttempt, assessment_id)
+        assert attempt is not None
+        attempt.status = "marking"
+        attempt.marking_request_id = f"active_{uuid4().hex}"
+        db.commit()
+
+    calls = 0
+
+    def should_not_mark(*_args):
+        nonlocal calls
+        calls += 1
+        raise AssertionError("provider must not be called")
+
+    monkeypatch.setattr("backend.app.routes.assessment_workflow.mark_revision_answers", should_not_mark)
+    response = client.post(
+        f"/revision/parent/assessments/{assessment_id}/mark",
+        json={"request_id": f"duplicate_{uuid4().hex}"},
+        headers=_headers(parent["access_token"]),
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Marking is already in progress"
+    assert calls == 0
+
+
+def test_parent_assessment_directory_uses_stable_cursor_pagination(client: TestClient):
+    parent, _, learner = _family(client, "Assessment Paging")
+    assessment_ids: list[int] = []
+    for _ in range(2):
+        assessment = _assessment(client, learner)
+        assessment_ids.append(assessment["assessment_id"])
+        assert client.post(
+            f"/revision/learner/{assessment['assessment_id']}/submit",
+            json={"request_id": f"submission_{uuid4().hex}", "answers": _answers(assessment)},
+            headers=_headers(learner["access_token"]),
+        ).status_code == 200
+
+    first = client.get(
+        "/revision/parent/assessments/page?status=submitted&limit=1",
+        headers=_headers(parent["access_token"]),
+    )
+    assert first.status_code == 200
+    assert [item["assessment_id"] for item in first.json()["items"]] == [assessment_ids[-1]]
+    assert first.json()["next_cursor"]
+    second = client.get(
+        f"/revision/parent/assessments/page?status=submitted&limit=1&cursor={first.json()['next_cursor']}",
+        headers=_headers(parent["access_token"]),
+    )
+    assert second.status_code == 200
+    assert [item["assessment_id"] for item in second.json()["items"]] == [assessment_ids[0]]
+    assert second.json()["next_cursor"] is None

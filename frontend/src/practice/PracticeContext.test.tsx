@@ -6,7 +6,7 @@ import { AuthProvider, useAuth } from '../auth/AuthContext'
 import { PracticeProvider, usePractice } from './PracticeContext'
 
 const learner: User = { id: 20, full_name: 'Amina', email: null, username: null, role: 'learner', parent_id: 10, student_id: 30, is_active: true, created_at: '2026-11-09T00:00:00Z' }
-const options: LearnerPracticeOptions = { learner_name: 'Amina', grade: 5, terms: [1, 2, 3], subjects: [{ name: 'Mathematics', strands: ['Fractions'] }], difficulty: ['Easy', 'Medium', 'Hard'], question_counts: [5, 10] }
+const options: LearnerPracticeOptions = { learner_name: 'Amina', grade: 5, terms: [1, 2, 3], subjects: [{ id: 'mathematics', name: 'Mathematics', official_name: 'Mathematics', verification_status: 'source_verified', generation_mode: 'verified_strand_legacy_generator', source: { title: 'KICD Mathematics', url: 'https://kicd.ac.ke/', version: 'Revised 2024', verification_date: '2026-11-20' }, strands: ['Fractions'], strand_options: [] }], difficulty: ['Easy', 'Medium', 'Hard'], question_counts: [5, 10] }
 const assessment: LearnerPracticeAssessment = { assessment_id: 7, grade: 5, term: 1, subject: 'Mathematics', strand: 'Fractions', difficulty: 'Medium', status: 'ready', questions: [{ id: 1, question: 'Explain a half.', marks: 2, skill_tested: 'Fractions', question_type: 'text' }], answers: null, submitted_at: null }
 
 function Harness() {

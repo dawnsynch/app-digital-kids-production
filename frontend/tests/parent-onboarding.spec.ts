@@ -22,7 +22,7 @@ async function registerParent(page: Page, parent = uniqueParent()) {
   await page.getByRole('checkbox', { name: /I agree to the Terms of Use/ }).check()
   await page.getByRole('checkbox', { name: /I confirm that I am a parent/ }).check()
   await page.getByRole('button', { name: /Create Parent Account/i }).click()
-  await expect(page).toHaveURL(/\/parent\/select-learner$/)
+  await expect(page).toHaveURL(/\/parent\/dashboard$/)
   await expect(page.getByText('Your parent account was created and verified successfully.')).toBeVisible()
   return parent
 }
@@ -66,14 +66,15 @@ test.describe('Phase 1A parent authentication', () => {
       if (message.type() === 'error') consoleErrors.push(message.text())
     })
     const parent = await registerParent(page)
-    await expect(page.getByText(`Signed in as ${parent.name}.`)).toBeVisible()
+    await expect(page.getByRole('heading', { name: `Welcome, ${parent.name}` })).toBeVisible()
+    await expect(page.getByText('No learners yet')).toBeVisible()
     await page.getByRole('button', { name: 'Sign Out' }).click()
     await expect(page).toHaveURL(/\/parent\/sign-in$/)
     await page.getByLabel('Email Address').fill(parent.email)
     await page.getByLabel('Password', { exact: true }).fill(parent.password)
     await page.getByRole('button', { name: /^Sign In/ }).click()
-    await expect(page).toHaveURL(/\/parent\/select-learner$/)
-    await expect(page.getByText(`Signed in as ${parent.name}.`)).toBeVisible()
+    await expect(page).toHaveURL(/\/parent\/dashboard$/)
+    await expect(page.getByRole('heading', { name: `Welcome, ${parent.name}` })).toBeVisible()
     await expect(page).toHaveTitle(/Digital Kids/i)
     await expect(page.locator('vite-error-overlay')).toHaveCount(0)
     expect(consoleErrors).toEqual([])
@@ -93,10 +94,10 @@ test.describe('Phase 1A parent authentication', () => {
   })
 
   test('unauthenticated deep link is redirected without exposing protected content', async ({ page }) => {
-    await page.goto('/parent/select-learner')
+    await page.goto('/parent/dashboard')
     await expect(page).toHaveURL(/\/parent\/sign-in$/)
     await expect(page.getByText('Sign in with a parent account to continue.')).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Who’s Learning Today?' })).not.toBeVisible()
+    await expect(page.getByRole('heading', { name: /Welcome,/ })).not.toBeVisible()
   })
 
   test('logout rejects later protected navigation', async ({ page }) => {

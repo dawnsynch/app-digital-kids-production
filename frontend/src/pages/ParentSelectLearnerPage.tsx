@@ -15,10 +15,10 @@ type DialogState = { mode: 'create' } | { mode: 'view' | 'edit' | 'pin'; learner
 const learnerImages = ['/assets/girl-hero.png', '/assets/illus-science.png'] as const
 
 export default function ParentSelectLearnerPage() {
-  const [feedback, setFeedback] = useState('')
-  const [dialog, setDialog] = useState<DialogState>(null)
-  const navigate = useNavigate()
   const location = useLocation()
+  const [feedback, setFeedback] = useState('')
+  const [dialog, setDialog] = useState<DialogState>(() => (location.state as { openCreate?: boolean } | null)?.openCreate ? { mode: 'create' } : null)
+  const navigate = useNavigate()
   const { user, logout } = useAuth()
   const {
     learners,
@@ -103,8 +103,10 @@ export default function ParentSelectLearnerPage() {
       ) : null}
 
       <div className="parent-entry-actions">
+        <button type="button" onClick={() => navigate('/parent/dashboard')}><span>⌂</span><strong>Parent Dashboard</strong><small>Overview and review actions</small></button>
         <button type="button" onClick={() => setDialog({ mode: 'create' })}><span>＋</span><strong>Add Learner</strong><small>Create a learner profile</small></button>
         <button type="button" onClick={() => navigate('/parent/assessments')}><GearIcon size={30} /><strong>Assessment Review</strong><small>Mark and release submitted work</small></button>
+        <button type="button" onClick={() => navigate('/parent/progress')}><span>📈</span><strong>Learner Progress</strong><small>View released performance</small></button>
       </div>
       {feedback ? <AuthFeedback>{feedback}</AuthFeedback> : null}
 
