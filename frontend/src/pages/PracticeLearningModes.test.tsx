@@ -29,26 +29,21 @@ function renderPage() {
   return render(<MemoryRouter initialEntries={['/learner/practice']}><Routes><Route path="/learner/practice" element={<PracticePage />} /><Route path="/learner/learn/:assessmentId" element={<h1>Generated Lesson</h1>} /></Routes></MemoryRouter>)
 }
 
-describe('Practice learning modes', () => {
+describe('Practice lesson generation', () => {
   beforeEach(() => {
     api.learnerAssessments.mockReset().mockResolvedValue([])
     api.generateLearningLesson.mockReset().mockResolvedValue({ assessment_id: 42 })
   })
   afterEach(cleanup)
 
-  it('generates a general lesson from a bounded topic', async () => {
+  it('hides technical generation modes and uses the approved lesson pathway', async () => {
     renderPage()
+    expect(screen.queryByText('Choose how this lesson should be prepared')).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /General AI Learning|CBC-Aligned Learning/ })).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Educational topic'), { target: { value: 'Equivalent fractions' } })
     fireEvent.click(screen.getByRole('button', { name: /Learn This Topic/ }))
     await waitFor(() => expect(api.generateLearningLesson).toHaveBeenCalledWith(expect.objectContaining({ generation_mode: 'general', subject_id: 'mathematics', topic: 'Equivalent fractions' })))
     expect(await screen.findByRole('heading', { name: 'Generated Lesson' })).toBeVisible()
   })
 
-  it('selects source-verified CBC hierarchy explicitly', async () => {
-    renderPage()
-    fireEvent.click(screen.getByRole('radio', { name: /CBC-Aligned Learning/ }))
-    expect(screen.getByLabelText('Verified sub-strand')).toHaveValue('math-g5-numbers-fractions')
-    fireEvent.click(screen.getByRole('button', { name: /Learn This Topic/ }))
-    await waitFor(() => expect(api.generateLearningLesson).toHaveBeenCalledWith(expect.objectContaining({ generation_mode: 'cbc_aligned', strand_id: 'math-g5-numbers', sub_strand_id: 'math-g5-numbers-fractions' })))
-  })
 })

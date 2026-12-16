@@ -3,16 +3,12 @@ import AppLayout from './components/layout/AppLayout'
 import BibleLearningPage from './pages/BibleLearningPage'
 import BibleLessonPage from './pages/BibleLessonPage'
 import ChooseSubjectsPage from './pages/ChooseSubjectsPage'
-import CodingTechnologyPage from './pages/CodingTechnologyPage'
 import HomePage from './pages/HomePage'
 import LearnPage from './pages/LearnPage'
 import MathematicsPage from './pages/MathematicsPage'
 import PracticePage from './pages/PracticePage'
-import AchievementsPage from './pages/AchievementsPage'
-import HelpPage from './pages/HelpPage'
 import ProfilePage from './pages/ProfilePage'
 import ProgressPage from './pages/ProgressPage'
-import SettingsPage from './pages/SettingsPage'
 import ParentAuthLayout from './components/parent-auth/ParentAuthLayout'
 import LearnerPinPage from './pages/LearnerPinPage'
 import LearnerSignInPage from './pages/LearnerSignInPage'
@@ -42,6 +38,7 @@ import ParentAIControlsPage from './pages/ParentAIControlsPage'
 import ParentAIUsagePage from './pages/ParentAIUsagePage'
 import AdminSignInPage from './pages/AdminSignInPage'
 import AdminLayout from './components/admin/AdminLayout'
+import ComingSoonPage from './components/learner/ComingSoonPage'
 import {
   AdminAIUsagePage, AdminAuditPageView, AdminDashboardPage, AdminLearnersPage,
   AdminParentsPage, AdminSettingsPage, AdminSystemPage,
@@ -107,6 +104,12 @@ export default function App() {
             <Route path="/learner/subjects" element={<ChooseSubjectsPage />} />
             <Route path="/learner/subjects/mathematics" element={<MathematicsPage />} />
             <Route path="/learner/progress" element={<ProgressPage />} />
+            <Route path="/learner/profile" element={<ProfilePage />} />
+            <Route path="/learner/coding-technology" element={<ComingSoonPage title="Coding & Technology — Coming Soon!" description="We're preparing exciting Coding & Technology lessons for you. Check back soon!" icon="💻" />} />
+            <Route path="/learner/ai-learning" element={<ComingSoonPage title="AI Learning — Coming Soon" description="New AI learning experiences are on the way! Your existing lessons and Practice are still available." icon="✨" />} />
+            <Route path="/learner/help" element={<ComingSoonPage title="Learner Help is being prepared" description="For help right now, please ask your parent or guardian. Your learning activities remain available." icon="❔" />} />
+            <Route path="/learner/settings" element={<ComingSoonPage title="Learner Settings are being prepared" description="Your parent or guardian can manage account, privacy and AI controls from the parent area." icon="⚙️" />} />
+            <Route path="/learner/achievements" element={<Navigate to="/learner/progress" replace />} />
           </Route>
         </Route>
         <Route element={<AppLayout />}>
@@ -115,13 +118,13 @@ export default function App() {
           <Route path="/practice" element={<PracticePage />} />
           <Route path="/subjects" element={<ChooseSubjectsPage />} />
           <Route path="/subjects/mathematics" element={<MathematicsPage />} />
-          <Route path="/coding-technology" element={<CodingTechnologyPage />} />
-          <Route path="/bible-learning" element={<BibleLearningPage />} />
-          <Route path="/achievements" element={<AchievementsPage />} />
+          <Route path="/coding-technology" element={<ComingSoonPage title="Coding & Technology — Coming Soon!" description="We're preparing exciting Coding & Technology lessons for you. Check back soon!" icon="💻" />} />
+          <Route path="/bible-learning" element={<Navigate to="/learner/bible-learning" replace />} />
+          <Route path="/achievements" element={<Navigate to="/learner/progress" replace />} />
           <Route path="/progress" element={<Navigate to="/learner/progress" replace />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/help" element={<HelpPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/profile" element={<Navigate to="/learner/profile" replace />} />
+          <Route path="/help" element={<Navigate to="/learner/help" replace />} />
+          <Route path="/settings" element={<Navigate to="/learner/settings" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

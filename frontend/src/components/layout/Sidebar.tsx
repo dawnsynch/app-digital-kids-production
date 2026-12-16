@@ -27,8 +27,10 @@ export default function Sidebar({ active, onSelect, open, onClose, learnerMode }
 
   const main = NAV_ITEMS.filter((item) => item.group === 'main'
     && (item.id !== 'assignments' || learnerMode)
-    && (item.id !== 'library' || learnerMode))
-  const utility = NAV_ITEMS.filter((item) => item.group === 'utility')
+    && (item.id !== 'library' || learnerMode)
+    && (!learnerMode || item.id !== 'achievements'))
+  const utility = NAV_ITEMS.filter((item) => item.group === 'utility'
+    && (!learnerMode || !['help', 'settings'].includes(item.id)))
 
   const renderLink = (item: (typeof NAV_ITEMS)[number]) => {
     const IconComponent = item.icon

@@ -16,7 +16,10 @@ export default function PracticeQuestionPage() {
   } = usePractice()
   const [index, setIndex] = useState(0)
   const [reviewing, setReviewing] = useState(false)
+  const [validationAttempted, setValidationAttempted] = useState(false)
+  const [focusQuestionId, setFocusQuestionId] = useState<number | null>(null)
   const loadedAssessmentId = useRef<number | null>(null)
+  const validationSummaryRef = useRef<HTMLDivElement>(null)
   const numericId = Number(assessmentId)
   const assignmentContext = location.state as { assignmentId?: number; assignmentTitle?: string; assignmentLate?: boolean; fromLearningLibrary?: boolean; learningLibrarySearch?: string; fromBibleLearning?: boolean; bibleLessonPath?: string } | null
   const fromAssignment = Number.isInteger(assignmentContext?.assignmentId) && Boolean(assignmentContext?.assignmentTitle)
@@ -50,6 +53,12 @@ export default function PracticeQuestionPage() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [assessment?.status, drafts])
 
+  useEffect(() => {
+    if (focusQuestionId === null || reviewing) return
+    document.getElementById(`answer-${focusQuestionId}`)?.focus()
+    setFocusQuestionId(null)
+  }, [focusQuestionId, reviewing])
+
   if (!Number.isInteger(numericId) || numericId < 1) return <div className="practice-player__message" role="alert">This practice link is invalid.</div>
   if (loading && !assessment) return <div className="practice-player__message" role="status">Loading your questions…</div>
   if (error && (!assessment || assessment.assessment_id !== numericId)) return <div className="practice-player__message" role="alert"><p>{error}</p><button type="button" onClick={() => void loadAssessment(numericId)}>Try Again</button></div>
@@ -58,6 +67,13 @@ export default function PracticeQuestionPage() {
   const submitted = assessment.status !== 'ready'
   const question = assessment.questions[index]
   const unanswered = assessment.questions.length - answeredCount
+  const unansweredIndexes = assessment.questions.flatMap((item, itemIndex) => (drafts[item.id] || '').trim() ? [] : [itemIndex])
+
+  const goToQuestion = (itemIndex: number) => {
+    setIndex(itemIndex)
+    setFocusQuestionId(assessment.questions[itemIndex].id)
+    setReviewing(false)
+  }
 
   const leave = () => {
     if (!submitted && answeredCount > 0 && !window.confirm('Leave this practice? Draft answers are kept only in this active learner session.')) return
@@ -65,8 +81,12 @@ export default function PracticeQuestionPage() {
   }
 
   const submit = async () => {
-    const warning = unanswered ? `You have ${unanswered} unanswered question${unanswered === 1 ? '' : 's'}. ` : ''
-    if (!window.confirm(`${warning}Submit final answers? They cannot be changed after submission.`)) return
+    if (unansweredIndexes.length) {
+      setValidationAttempted(true)
+      validationSummaryRef.current?.focus()
+      return
+    }
+    if (!window.confirm('Submit final answers? They cannot be changed after submission.')) return
     try {
       await submitAssessment(numericId)
       setReviewing(false)
@@ -113,8 +133,15 @@ export default function PracticeQuestionPage() {
   if (reviewing) {
     return <section className="practice-player practice-review" aria-labelledby="review-answers-title">
       <header className="practice-player__header"><div><p>{assessment.subject} · {assessment.strand}</p><h1 id="review-answers-title">Review Your Answers</h1></div><button type="button" className="practice-player__exit" onClick={() => setReviewing(false)}>Back to Questions</button></header>
-      {unanswered > 0 ? <div className="practice__error" role="alert">{unanswered} question{unanswered === 1 ? ' is' : 's are'} unanswered. You may submit, but unanswered questions will be locked as blank.</div> : null}
-      <div className="practice-review__list">{assessment.questions.map((item, itemIndex) => <article key={item.id} className="practice-review__item"><strong>Question {itemIndex + 1}</strong><h3>{item.question}</h3><p>{drafts[item.id] || 'Not answered'}</p><button type="button" onClick={() => { setIndex(itemIndex); setReviewing(false) }}>Edit Answer</button></article>)}</div>
+      {unanswered > 0 ? <div className="practice__error practice-review__unanswered" role={validationAttempted ? 'alert' : 'status'} ref={validationSummaryRef} tabIndex={validationAttempted ? -1 : undefined}>
+        <strong>{validationAttempted ? 'Please answer every question before submitting.' : 'Your assessment is not ready to submit yet.'}</strong>
+        <span>You have {unanswered} unanswered question{unanswered === 1 ? '' : 's'}: {unansweredIndexes.map((itemIndex) => itemIndex + 1).join(', ')}.</span>
+        <button type="button" className="learner-btn learner-btn--outline" onClick={() => goToQuestion(unansweredIndexes[0])}>Go to Question {unansweredIndexes[0] + 1}</button>
+      </div> : null}
+      <div className="practice-review__list">{assessment.questions.map((item, itemIndex) => {
+        const isUnanswered = !(drafts[item.id] || '').trim()
+        return <article key={item.id} className={`practice-review__item${isUnanswered ? ' is-unanswered' : ''}`}><strong>Question {itemIndex + 1}</strong><h3>{item.question}</h3><p>{drafts[item.id] || 'Not answered'}</p><button type="button" onClick={() => goToQuestion(itemIndex)}>{isUnanswered ? 'Answer Question' : 'Edit Answer'}</button></article>
+      })}</div>
       {error ? <div className="practice__error" role="alert">{error}</div> : null}
       <div className="practice-review__submit" aria-busy={loading}><div><strong>Ready to finish?</strong><p>Submitting creates a final, immutable answer snapshot.</p>{loading ? <span role="status" aria-live="polite">Saving your final answers securely…</span> : null}</div><button type="button" className="practice__start practice-review__final-button" disabled={loading} onClick={() => void submit()}>{loading ? <><LoadingIndicator compact label="" /> Submitting Final Answers…</> : <>Submit Final Answers <ArrowRightIcon size={17} /></>}</button></div>
     </section>
@@ -127,9 +154,9 @@ export default function PracticeQuestionPage() {
     {fromAssignment ? <div className="practice-assignment-context">Assignment: {assignmentContext?.assignmentTitle}</div> : null}
     <div className="practice-player__progress" aria-label={`${index + 1} of ${assessment.questions.length} questions`}><span style={{ width: `${((index + 1) / assessment.questions.length) * 100}%` }} /></div>
     <div className="practice-player__dots" aria-label={`${answeredCount} questions answered`}>{assessment.questions.map((item, itemIndex) => <button key={item.id} type="button" className={(drafts[item.id] || '').trim() ? 'is-complete' : ''} aria-label={`Question ${itemIndex + 1}${(drafts[item.id] || '').trim() ? ', answered' : ', unanswered'}`} onClick={() => setIndex(itemIndex)}>{itemIndex + 1}</button>)}</div>
-    <article className="practice-player__card">
+    <article className={`practice-player__card${validationAttempted && !(drafts[question.id] || '').trim() ? ' is-unanswered' : ''}`}>
       <p className="practice-player__skill">{question.skill_tested} · {question.marks} {question.marks === 1 ? 'mark' : 'marks'}</p>
-      {question.question_type === 'text' ? <><h2>{question.question}</h2><label htmlFor={`answer-${question.id}`}>Your draft answer</label><textarea id={`answer-${question.id}`} value={drafts[question.id] || ''} onChange={(event) => setDraft(question.id, event.target.value)} placeholder="Type your answer here…" rows={7} /><p className="practice-player__draft-note">Draft answer — answers are not submitted or marked until you review and submit them.</p></> : <div className="practice-player__unsupported" role="alert">This question format is not supported yet. You can continue to the next question.</div>}
+      {question.question_type === 'text' ? <><h2>{question.question}</h2><label htmlFor={`answer-${question.id}`}>Your draft answer</label><textarea id={`answer-${question.id}`} value={drafts[question.id] || ''} aria-invalid={validationAttempted && !(drafts[question.id] || '').trim() ? 'true' : undefined} aria-describedby={validationAttempted && !(drafts[question.id] || '').trim() ? `answer-error-${question.id}` : undefined} onChange={(event) => { setDraft(question.id, event.target.value); if (event.target.value.trim()) setValidationAttempted(false) }} placeholder="Type your answer here…" rows={7} />{validationAttempted && !(drafts[question.id] || '').trim() ? <p className="practice-player__field-error" id={`answer-error-${question.id}`}>Please answer this question before continuing.</p> : null}<p className="practice-player__draft-note">Draft answer — answers are not submitted or marked until you review and submit them.</p></> : <div className="practice-player__unsupported" role="alert">This question format is not supported yet. You can continue to the next question.</div>}
     </article>
     <nav className="practice-player__nav" aria-label="Question navigation"><button type="button" onClick={() => setIndex((value) => value - 1)} disabled={index === 0}>Previous</button><span>{answeredCount} / {assessment.questions.length} answered</span>{index === assessment.questions.length - 1 ? <button type="button" onClick={() => setReviewing(true)}>Review Answers <ArrowRightIcon size={17} /></button> : <button type="button" onClick={() => setIndex((value) => value + 1)}>Next <ArrowRightIcon size={17} /></button>}</nav>
   </section>

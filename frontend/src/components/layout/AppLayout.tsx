@@ -31,7 +31,9 @@ export default function AppLayout() {
         ? 'assignments'
       : activePath.startsWith('/coding-technology')
         ? 'coding'
-        : activePath.startsWith('/bible-learning')
+        : activePath.startsWith('/ai-learning')
+          ? 'ai'
+        : activePath.startsWith('/bible')
           ? 'bible'
           : activePath.startsWith('/subjects')
             ? 'subjects'
@@ -84,7 +86,11 @@ export default function AppLayout() {
       return
     }
     if (id === 'coding') {
-      navigate('/coding-technology')
+      navigate(user?.role === 'learner' ? '/learner/coding-technology' : '/coding-technology')
+      return
+    }
+    if (id === 'ai' && user?.role === 'learner') {
+      navigate('/learner/ai-learning')
       return
     }
     if (id === 'bible') {
@@ -92,7 +98,7 @@ export default function AppLayout() {
       return
     }
     if (id === 'achievements') {
-      navigate('/achievements')
+      navigate(user?.role === 'learner' ? '/learner/progress' : '/achievements')
       return
     }
     if (id === 'progress') {
@@ -100,7 +106,7 @@ export default function AppLayout() {
       return
     }
     if (id === 'profile') {
-      navigate('/profile')
+      navigate(user?.role === 'learner' ? '/learner/profile' : '/profile')
       return
     }
     if (id === 'help') {

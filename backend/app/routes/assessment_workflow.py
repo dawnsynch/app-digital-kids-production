@@ -149,8 +149,17 @@ def _normalize_answers(attempt: AssessmentAttempt, answers) -> list[dict]:
         raise HTTPException(status_code=422, detail="Each question may be answered only once")
     if any(question_id not in question_ids for question_id in submitted_ids):
         raise HTTPException(status_code=422, detail="An answer references an unknown question")
-    answer_map = {item.question_id: item.answer for item in answers}
+    answer_map = {item.question_id: item.answer.strip() for item in answers}
     return [{"question_id": question_id, "answer": answer_map.get(question_id, "")} for question_id in question_ids]
+
+
+def _answers_equal(left: list[dict], right: list[dict]) -> bool:
+    """Compare canonical answer content while preserving historical submissions."""
+    canonical = lambda items: [
+        {"question_id": item.get("question_id"), "answer": str(item.get("answer", "")).strip()}
+        for item in items
+    ]
+    return canonical(left) == canonical(right)
 
 
 def _stored_answers(attempt: AssessmentAttempt) -> list[dict]:
@@ -247,7 +256,7 @@ def submit_learner_assessment(
     attempt = ensure_assessment_access(db, learner, assessment_id)
     normalized = _normalize_answers(attempt, payload.answers)
     if attempt.status in SUBMITTED_STATES:
-        if normalized == _stored_answers(attempt):
+        if _answers_equal(normalized, _stored_answers(attempt)):
             return _receipt(attempt)
         raise HTTPException(status_code=409, detail="Submitted answers are locked and cannot be changed")
     if attempt.status != "ready":
@@ -258,6 +267,17 @@ def submit_learner_assessment(
         if assignment.status == "cancelled":
             raise HTTPException(status_code=409, detail="This assignment was cancelled")
         raise HTTPException(status_code=409, detail="Assignment cannot be submitted in its current state")
+
+    unanswered_question_ids = [item["question_id"] for item in normalized if not item["answer"]]
+    if unanswered_question_ids:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "All required questions must be answered before submission",
+                "unanswered_count": len(unanswered_question_ids),
+                "unanswered_question_ids": unanswered_question_ids,
+            },
+        )
 
     now = _utc_now()
     try:
@@ -276,7 +296,7 @@ def submit_learner_assessment(
         if changed.rowcount != 1:
             db.rollback()
             refreshed = db.get(AssessmentAttempt, attempt.id)
-            if refreshed and normalized == _stored_answers(refreshed):
+            if refreshed and _answers_equal(normalized, _stored_answers(refreshed)):
                 return _receipt(refreshed)
             raise HTTPException(status_code=409, detail="Assessment was already submitted")
         if assignment:
@@ -302,8 +322,7 @@ def submit_learner_assessment(
         db.expire_all()
         attempt = db.get(AssessmentAttempt, assessment_id)
         assert attempt is not None
-        unanswered = sum(1 for item in normalized if not item["answer"].strip())
-        _audit(db, attempt, learner, "answers_submitted", "ready", "submitted", attempt.submission_version, {"unanswered_count": unanswered})
+        _audit(db, attempt, learner, "answers_submitted", "ready", "submitted", attempt.submission_version, {"unanswered_count": 0})
         if assignment:
             assignment = db.get(Assignment, assignment.id)
             assert assignment is not None
@@ -322,7 +341,7 @@ def submit_learner_assessment(
     except IntegrityError:
         db.rollback()
         duplicate = db.scalar(select(AssessmentAttempt).where(AssessmentAttempt.submission_request_id == payload.request_id))
-        if duplicate and duplicate.id == attempt.id and normalized == _stored_answers(duplicate):
+        if duplicate and duplicate.id == attempt.id and _answers_equal(normalized, _stored_answers(duplicate)):
             return _receipt(duplicate)
         raise HTTPException(status_code=409, detail="Submission request ID was already used") from None
     db.refresh(attempt)

@@ -80,6 +80,8 @@ def test_full_submission_mark_review_release_and_audit_lifecycle(client: TestCli
     learner_headers = _headers(learner["access_token"])
     parent_headers = _headers(parent["access_token"])
     answers = _answers(assessment)
+    answers[-1]["answer"] += "  "  # New submissions normalize surrounding whitespace before locking.
+    normalized_answers = [{**item, "answer": item["answer"].strip()} for item in answers]
 
     submitted = client.post(
         f"/revision/learner/{assessment_id}/submit",
@@ -97,7 +99,7 @@ def test_full_submission_mark_review_release_and_audit_lifecycle(client: TestCli
     assert [item["assessment_id"] for item in listed.json()] == [assessment_id]
     detail = client.get(f"/revision/parent/assessments/{assessment_id}", headers=parent_headers)
     assert detail.status_code == 200
-    assert detail.json()["answers"] == answers
+    assert detail.json()["answers"] == normalized_answers
     assert detail.json()["result"] is None
 
     marked = client.post(
@@ -162,31 +164,48 @@ def test_full_submission_mark_review_release_and_audit_lifecycle(client: TestCli
         assert all("token" not in (event.metadata_json or "").lower() for event in events)
 
 
-def test_partial_submission_idempotency_validation_and_locking(client: TestClient):
+def test_required_answer_validation_idempotency_and_locking(client: TestClient):
     _, _, learner = _family(client, "Submission")
     assessment = _assessment(client, learner)
     assessment_id = assessment["assessment_id"]
     headers = _headers(learner["access_token"])
     request_id = f"submission_{uuid4().hex}"
     partial = [{"question_id": assessment["questions"][0]["id"], "answer": "one answer"}]
-    first = client.post(
+    partial_response = client.post(
         f"/revision/learner/{assessment_id}/submit",
         json={"request_id": request_id, "answers": partial},
         headers=headers,
     )
+    assert partial_response.status_code == 422
+    assert partial_response.json()["detail"]["unanswered_count"] == 4
+    assert len(partial_response.json()["detail"]["unanswered_question_ids"]) == 4
+    whitespace = [{"question_id": item["id"], "answer": "   " if index == 1 else "answer"} for index, item in enumerate(assessment["questions"])]
+    whitespace_response = client.post(
+        f"/revision/learner/{assessment_id}/submit",
+        json={"request_id": f"submission_{uuid4().hex}", "answers": whitespace},
+        headers=headers,
+    )
+    assert whitespace_response.status_code == 422
+    assert whitespace_response.json()["detail"]["unanswered_count"] == 1
+    complete = [{"question_id": item["id"], "answer": f" answer {index + 1} "} for index, item in enumerate(assessment["questions"])]
+    first = client.post(
+        f"/revision/learner/{assessment_id}/submit",
+        json={"request_id": request_id, "answers": complete},
+        headers=headers,
+    )
     assert first.status_code == 200
-    assert first.json()["answered_count"] == 1
-    assert first.json()["unanswered_count"] == 4
+    assert first.json()["answered_count"] == 5
+    assert first.json()["unanswered_count"] == 0
     repeated = client.post(
         f"/revision/learner/{assessment_id}/submit",
-        json={"request_id": request_id, "answers": partial},
+        json={"request_id": request_id, "answers": complete},
         headers=headers,
     )
     assert repeated.status_code == 200
     assert repeated.json() == first.json()
     same_content_new_key = client.post(
         f"/revision/learner/{assessment_id}/submit",
-        json={"request_id": f"submission_{uuid4().hex}", "answers": partial},
+        json={"request_id": f"submission_{uuid4().hex}", "answers": complete},
         headers=headers,
     )
     assert same_content_new_key.status_code == 200
@@ -199,7 +218,7 @@ def test_partial_submission_idempotency_validation_and_locking(client: TestClien
     assert "locked" in conflicting.json()["detail"]
     assert client.post(
         f"/revision/learner/{assessment_id}/submit",
-        json={"request_id": f"duplicate_answers_{uuid4().hex}", "answers": [partial[0], partial[0]]},
+        json={"request_id": f"duplicate_answers_{uuid4().hex}", "answers": [complete[0], complete[0]]},
         headers=headers,
     ).status_code == 422
 
@@ -212,7 +231,7 @@ def test_partial_submission_idempotency_validation_and_locking(client: TestClien
     assert unknown.status_code == 422
     replay = client.post(
         f"/revision/learner/{another['assessment_id']}/submit",
-        json={"request_id": request_id, "answers": []},
+        json={"request_id": request_id, "answers": _answers(another)},
         headers=headers,
     )
     assert replay.status_code == 409

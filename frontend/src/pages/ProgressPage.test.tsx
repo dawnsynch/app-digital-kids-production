@@ -41,7 +41,9 @@ describe('ProgressPage', () => {
     expect((await screen.findAllByText('75%')).length).toBeGreaterThan(0)
     expect(screen.getByText('2', { selector: 'strong' })).toBeInTheDocument()
     expect(screen.getByText('Fractions')).toBeInTheDocument()
-    expect(screen.queryByText(/learning time|streak|badges|lessons completed/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/learning time|lessons completed/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Learning Explorer|Day Streak|Mathematics Star/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Learning Milestones' })).toBeVisible()
   })
 
   it('renders an explainable empty state', async () => {

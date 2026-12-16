@@ -4,10 +4,12 @@ import { IMAGES } from '../../data/images'
 import { BellIcon } from '../icons/Icons'
 import { useUI } from '../ui/UIContext'
 import { useAuth } from '../../auth/AuthContext'
+import { useNavigate } from 'react-router-dom'
 
 export default function TopBar() {
   const { notify } = useUI()
   const { user } = useAuth()
+  const navigate = useNavigate()
   const learnerName = user?.role === 'learner' ? user.full_name : 'Amina'
   const [open, setOpen] = useState(false)
   const bellRef = useRef<HTMLDivElement>(null)
@@ -90,7 +92,7 @@ export default function TopBar() {
           type="button"
           className="avatar"
           aria-label={`Open ${learnerName}'s profile`}
-          onClick={() => notify(user?.role === 'learner' ? `Verified learner: ${learnerName}` : 'Profile: Amina — Grade 6 learner')}
+          onClick={() => user?.role === 'learner' ? navigate('/learner/profile') : notify('Profile: Amina — Grade 6 learner')}
         >
           <img src={IMAGES.avatar} alt={learnerName} />
         </button>
