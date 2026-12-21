@@ -65,7 +65,7 @@ jobs:
             APP_VERSION=${{ env.RELEASE_SHA }}
             VCS_REF=${{ env.RELEASE_SHA }}
       - name: Scan candidate for high/critical vulnerabilities
-        uses: aquasecurity/trivy-action@v0.29.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: digital-kids-scan:${{ matrix.component }}
           severity: HIGH,CRITICAL
