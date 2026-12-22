@@ -136,7 +136,13 @@ jobs:
       - name: Python correctness profile
         run: ruff check backend tests scripts --select E9,F63,F7,F82
       - name: Python dependency audit
-        run: pip-audit --requirement requirements.txt && pip-audit --requirement requirements-migrations.txt
+        run: |
+          # Temporary exception: Pillow has patched CVE-2026-137940 upstream,
+          # but no fixed PyPI release is available. Remove when 13.1.0 ships.
+          pip-audit \
+            --requirement requirements.txt \
+            --ignore-vuln CVE-2026-137940
+          pip-audit --requirement requirements-migrations.txt
       - name: Node dependency audit
         working-directory: frontend
         run: npm ci --ignore-scripts && npm audit --audit-level=critical
