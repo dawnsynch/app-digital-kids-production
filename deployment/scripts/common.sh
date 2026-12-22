@@ -14,7 +14,7 @@ load_runtime_environment() {
   [[ -n "$RUNTIME_ENV_FILE" ]] || fail "Set RUNTIME_ENV_FILE to the approved server-side environment file"
   [[ -f "$RUNTIME_ENV_FILE" ]] || fail "Runtime environment file does not exist: $RUNTIME_ENV_FILE"
   local mode
-  mode="$(stat -f '%Lp' "$RUNTIME_ENV_FILE" 2>/dev/null || stat -c '%a' "$RUNTIME_ENV_FILE")"
+  mode="$(stat -c '%a' "$RUNTIME_ENV_FILE" 2>/dev/null || stat -f '%Lp' "$RUNTIME_ENV_FILE")"
   [[ "$mode" == "600" || "$mode" == "400" ]] || fail "Runtime environment file must have mode 0600 or 0400 (found $mode)"
 
   local preserved_names=(API_IMAGE WEB_IMAGE PROXY_IMAGE POSTGRES_IMAGE RELEASE_REF DEPLOY_ENV EXPECTED_HOSTNAME)
